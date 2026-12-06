@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-guji.github.io/guji-text-search/api/schema/fetch-response.json",
+  "title": "fetch 响应",
+  "type": "object",
+  "required": [
+    "id",
+    "book_id",
+    "edition",
+    "chapter",
+    "seq",
+    "text",
+    "prev",
+    "next",
+    "versions"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "defs.json#/$defs/passage_ref"
+    },
+    "book_id": {
+      "$ref": "defs.json#/$defs/book_id"
+    },
+    "edition": {
+      "$ref": "defs.json#/$defs/edition"
+    },
+    "chapter": {
+      "$ref": "defs.json#/$defs/chapter"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "match": {
+      "allOf": [
+        {
+          "$ref": "defs.json#/$defs/span"
+        }
+      ],
+      "description": "按引文标识取时给出"
+    },
+    "prev": {
+      "oneOf": [
+        {
+          "$ref": "defs.json#/$defs/passage_ref"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "next": {
+      "oneOf": [
+        {
+          "$ref": "defs.json#/$defs/passage_ref"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "before": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "defs.json#/$defs/passage_ref"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "after": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "defs.json#/$defs/passage_ref"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "versions": {
+      "$ref": "defs.json#/$defs/versions"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-guji.github.io/guji-text-search/api/schema/list-response.json",
+  "title": "list 响应",
+  "type": "object",
+  "required": [
+    "book_id",
+    "edition",
+    "chapters",
+    "versions"
+  ],
+  "properties": {
+    "book_id": {
+      "$ref": "defs.json#/$defs/book_id"
+    },
+    "edition": {
+      "$ref": "defs.json#/$defs/edition"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "chapter",
+          "passages"
+        ],
+        "properties": {
+          "chapter": {
+            "$ref": "defs.json#/$defs/chapter"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "versions": {
+      "$ref": "defs.json#/$defs/versions"
+    }
+  }
+}

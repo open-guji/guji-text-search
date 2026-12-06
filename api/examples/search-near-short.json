@@ -1,0 +1,96 @@
+{
+  "request": {
+    "path": "/v1/search",
+    "params": {
+      "q": "學而",
+      "mode": "near",
+      "books": "d59df01avcw0"
+    }
+  },
+  "status": 200,
+  "response": {
+    "query": {
+      "q": "學而",
+      "mode": "near",
+      "normalized": "学而",
+      "truncated": false,
+      "near_active": false,
+      "books": 1
+    },
+    "total": {
+      "passages": 3,
+      "books": 1,
+      "capped": false
+    },
+    "groups": [
+      {
+        "book_id": "d59df01avcw0",
+        "hit_count": 3,
+        "group_capped": false,
+        "hits": [
+          {
+            "id": "guji:d59df01avcw0.default:001.0",
+            "book_id": "d59df01avcw0",
+            "chapter": "001",
+            "seq": 0,
+            "label": "學而第一",
+            "length": 7,
+            "matches": [
+              {
+                "start": 2,
+                "end": 4,
+                "ref": "guji:d59df01avcw0.default:001.0@學而[1]"
+              }
+            ],
+            "snippet": "# <mark>學而</mark>第一\n"
+          },
+          {
+            "id": "guji:d59df01avcw0.default:001.1",
+            "book_id": "d59df01avcw0",
+            "chapter": "001",
+            "seq": 1,
+            "label": "學而第一",
+            "length": 82,
+            "matches": [
+              {
+                "start": 4,
+                "end": 6,
+                "ref": "guji:d59df01avcw0.default:001.1@學而[1]"
+              }
+            ],
+            "snippet": "子曰：「<mark>學而</mark>時習之，不亦說乎？有朋自遠方來，不亦樂乎？人不知而不慍，不亦…"
+          },
+          {
+            "id": "guji:d59df01avcw0.default:002.1",
+            "book_id": "d59df01avcw0",
+            "chapter": "002",
+            "seq": 1,
+            "label": "爲政第二",
+            "length": 39,
+            "matches": [
+              {
+                "start": 4,
+                "end": 6,
+                "ref": "guji:d59df01avcw0.default:002.1@學而[1]"
+              }
+            ],
+            "snippet": "子曰：「<mark>學而</mark>不思則罔，思而不學則殆。」\n\n子曰：「温故而知新，可以爲師矣…"
+          }
+        ]
+      }
+    ],
+    "next_cursor": null,
+    "diagnostics": [
+      {
+        "code": "near_short_query",
+        "message": "查询不足 4 字，near 等同 plain"
+      }
+    ],
+    "versions": {
+      "spec": "0.3.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@61ed28e2"
+    }
+  }
+}

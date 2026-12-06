@@ -1,0 +1,15 @@
+{
+  "request": {
+    "path": "/v1/fetch",
+    "params": {
+      "id": "guji:d59df01avcw0.default:009.0"
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": {
+      "code": "not_found",
+      "message": "没有这一段"
+    }
+  }
+}

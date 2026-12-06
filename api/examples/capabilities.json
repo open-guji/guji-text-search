@@ -1,0 +1,36 @@
+{
+  "request": {
+    "path": "/v1/capabilities",
+    "params": {}
+  },
+  "status": 200,
+  "response": {
+    "spec": "0.3.0",
+    "engine": "naive-reference",
+    "modes": [
+      "plain",
+      "exact",
+      "near"
+    ],
+    "level": null,
+    "ranking": "书按命中段数降序、同数按书 id；书内按章号、段序号",
+    "limits": {
+      "max_q": 64,
+      "max_limit": 50,
+      "max_books": 5000,
+      "cap": null,
+      "timeout_ms": 0
+    },
+    "corpus": {
+      "snapshot": "fixture@1",
+      "books": 2,
+      "passages": 9
+    },
+    "versions": {
+      "spec": "0.3.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@61ed28e2"
+    }
+  }
+}

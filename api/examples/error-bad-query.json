@@ -1,0 +1,15 @@
+{
+  "request": {
+    "path": "/v1/search",
+    "params": {
+      "q": "，。！"
+    }
+  },
+  "status": 400,
+  "response": {
+    "error": {
+      "code": "bad_query",
+      "message": "查询里没有可检索的字"
+    }
+  }
+}

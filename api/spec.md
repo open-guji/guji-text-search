@@ -1,0 +1,174 @@
+# 古籍正文全文搜索接口规范
+
+版本 **0.3.0**（2026-12-06，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
+
+本规范只管**正文全文**。书名、作者、朝代等元数据不在这里：全文接口只返回书 id，调用方要按书筛就先用元数据搜索拿到书 id，再传给 `books`。
+
+语义的唯一准绳是参考实现 [`reference/guji_search_ref`](reference/guji_search_ref/)（纯 Python）。下文与参考实现不一致时，以参考实现为准并改正本文。
+
+---
+
+## 1. 文本模型
+
+### 1.1 语料
+语料是一份固定快照（如 `book-text@c76c233`）。每部书有 12 位书 id（`[0-9a-z]{12}`），每部书有若干**版本**（`default` 为默认版本），每个版本有若干**章**（一章一个 Markdown 文件，章号即文件名去掉 `.md`，如 `001`）。
+
+章文件按 UTF-8 读入，`\r\n`、`\r` 统一成 `\n`（`read_chapter`）。之后所有偏移都基于这个规范化后的文本。
+
+### 1.2 可检索字流
+一段文字逐字扫描，得到等长的三列：原字流、归一字流、偏移（`stream`）。
+- **汉字**（基本区、扩展 A 至 H、兼容区）、`□`、`〇`：进字流；原字流保留原字，归一字流取归一表映射。
+- **ASCII 字母数字**：进字流，两列都转小写。
+- **组字式、阙文**（如 `:zi[…]`、`[[…]]`、`[亻*尔]`、`{…}`、`[4E00]`，正则见参考实现 `ZI`）：整体算一个字元，两列都记作占位符 `〓`。占位符不与任何查询字相等，近似匹配的通配也不匹配它。
+- **其余一律跳过**：标点、空白、Markdown 符号、注音符号等。所以「學而，時習之」与「學而時習之」在字流上相同。
+
+### 1.3 归一表
+[`normalization/charmap.json`](normalization/charmap.json)：一字对一字的映射，把繁体、异体统一到一个检索字形。版本标识为 `charmap@<文件 SHA-256 前 8 位>`。
+归一表一变就是新版本：引擎必须全量重建，`dataset/` 必须重生真值。
+
+### 1.4 切段
+一章切成若干**段**，段是检索、计数和定位的最小单位（`chapter_passages`）：
+- 按行凑段，凑到约 600 个可检索字就断；
+- 标题行（`#` 开头）单独成段，并成为后续段的 `label`（取前 60 字）；
+- 单行超过 1200 字，在「。！？；」处切，仍超长的部分按 1200 字硬切；
+- 可检索字数为 0 的段丢弃；剩下的从 0 起连续编号，即**段序号**。
+
+### 1.5 偏移
+所有偏移都是该段原文（`raw`，即章文本按段起止切出的子串）里的 **Unicode 码点下标**，从 0 起，右开区间。
+JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用方须自行换算。
+
+---
+
+## 2. 稳定标识
+
+```
+guji:<书id>.<版本>                     一部书的一个版本
+guji:<书id>.<版本>:<章>                一章
+guji:<书id>.<版本>:<章>.<段序号>        一段
+guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命中
+```
+例：`guji:d59df01avcw0.default:001.3@學而時習之[1]`。语法见 [`schema/defs.json`](schema/defs.json) 的 `ref`，解析见参考实现 `parse_ref`。
+
+- 版本、章号只许字母数字、`_`、`-`。
+- **引文**取命中范围内的原字流（只含可检索字、不含标点）；**第几次**是这串字在该段原字流里第几次出现（从 1 数，重叠也算）。文本改了标点或别处的字，偏移会错，引文大多仍能找回（同 W3C TextQuoteSelector 的思路）。
+- 同一快照内标识不变。换快照后，未改动的章内标识不变；改动过的章可能重新切段，所以须以引文为准重新定位。
+
+---
+
+## 3. 查询模式
+
+查询串先过 §1.2 得到原字流与归一字流。没有可检索字、或含组字式占位的，报 `bad_query`。超过 **64 个字元**截断，`truncated=true`。
+
+| 模式 | 一段算命中，当且仅当 | 备注 |
+|---|---|---|
+| `plain`（默认） | 查询的归一字流是该段归一字流的连续子串 | 繁简、异体在这一步统一 |
+| `exact` | 查询的**原字流**是该段**原字流**的连续子串 | 不做归一，只认原字形（大小写仍不分）；必有 exact ⊆ plain |
+| `near` | 该段归一字流里有一个连续子串，与查询归一字流的编辑距离 ≤ 1（多一字、少一字、换一字） | 查询不足 **4** 个字元时等同 `plain`，并在 `diagnostics` 里注明；必有 plain ⊆ near |
+
+总数一律按**段**计：一段里出现多次只算一段。命中位置（`matches`）列出该段里的每一处：`plain`、`exact` 逐位置找（允许重叠），`near` 从左到右取不重叠的最左匹配（`find_spans`）。
+
+---
+
+## 4. HTTP 绑定
+
+只读，`GET`，返回 `application/json; charset=utf-8`。`/v1/search` 另可 `POST` 同样的参数（JSON 体），用于 `books` 很长时。
+
+| 路径 | 作用 | 响应 Schema |
+|---|---|---|
+| `GET /v1/search` | 搜索 | [`search-response`](schema/search-response.json) |
+| `GET /v1/fetch` | 按标识取原文 | [`fetch-response`](schema/fetch-response.json) |
+| `GET /v1/list` | 列一部书的章 | [`list-response`](schema/list-response.json) |
+| `GET /v1/capabilities` | 能力与版本 | [`capabilities`](schema/capabilities.json) |
+
+出错时返回 [`error`](schema/error.json)，HTTP 状态见 §8。
+
+### 4.1 `search` 参数（[`search-request`](schema/search-request.json)）
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `q` | 必填 | 原样查询串 |
+| `mode` | `plain` | `plain` / `exact` / `near` |
+| `books` | 全部 | 书 id，逗号分隔，最多 5000 个；只在这些书里搜 |
+| `edition` | `default` | 搜哪个版本 |
+| `group` | `book` | `book` 按书分组；`none` 平铺 |
+| `limit` | 10 | 1–50。分组时是每页书数，平铺时是每页段数 |
+| `per_book` | 3 | 1–20，分组时每书最多带几段 |
+| `cursor` | — | 上一页响应的 `next_cursor`，原样传回；不透明，不得解析 |
+
+### 4.2 `search` 响应要点
+- `query`：回显 `q`、`mode`、归一后的 `normalized`、`truncated`、`near_active`。
+- `total`：`passages`（命中段数）、`books`（命中书数）、`capped`。`capped=false` 时两个数**必须精确**；`capped=true` 表示引擎走了封顶，两个数是下限。
+- `groups`（`group=book`）：每组 `book_id`、`hit_count`（该书命中段数，`group_capped=true` 时为下限）、`hits`。`hits`（`group=none`）：平铺的段。
+- 每个 hit 是一段：`id`（段标识）、`chapter`、`seq`、`label`、`length`（段原文码点数）、`matches`（`[{start,end,ref}]`，`ref` 为引文定位）、`snippet`、`url`（可选，阅读页链接）。
+- `snippet`：段原文的一小段，命中处包 `<mark>…</mark>`，其余 HTML 已转义。长度由引擎定，应当在 200 字以内。
+- `next_cursor`：还有下一页时给出，否则为 `null`。用游标翻页没有「只能翻前 N 条」的限制。
+- `diagnostics`：降级与提示（如 `near_short_query`、`capped`、`books_unknown`），**不是错误**。
+- `versions`：见 §7。`took_ms`：可选。
+
+**排序**：书的次序和书内段的次序由引擎定，写在 `capabilities.ranking`，但必须**确定**（同一索引、同一查询，结果顺序不变），以便游标稳定。书内段默认按章号、段序号升序。
+
+**完整性**：引擎超时或资源不够时，必须返回错误（`timeout`、`busy`），不得把不完整的结果当成 `capped=false` 返回。
+
+### 4.3 `fetch`（[`fetch-response`](schema/fetch-response.json)）
+`GET /v1/fetch?id=<标识>&context=<0–5>`
+- `id` 为段标识或段内引文标识；为引文时，响应带 `match`（引文在本段的偏移），找不到报 `not_found`。
+- 返回该段 `text`（原文）、`label`、`prev`/`next`（前后段标识，章首章尾跨章，书首书尾为 `null`）、前后各 `context` 段的原文、`url`、`versions`。
+
+### 4.4 `list`（[`list-response`](schema/list-response.json)）
+`GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）。对应 CTS `GetValidReff`、DTS Navigation。
+
+### 4.5 `capabilities`（[`capabilities`](schema/capabilities.json)）
+声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、书数、段数）、`versions`。
+
+---
+
+## 5. 一致性等级
+
+| 等级 | 要求（由 `benchmark/` 判定，引擎不能自评） |
+|---|---|
+| L0 | `plain` 正确：S1 逐书命中段数全对，S2 成组全同 |
+| L1 | L0 ＋ `exact`：S4 全对 |
+| L2 | L1 ＋ `near`：S3 段集合全对 |
+| L3 | L2 ＋ 接口行为 S5 全过（封顶、超时报错、截断、游标、版本回显） |
+
+增量更新与崩溃恢复是部署质量，不在接口等级里，记在引擎自己的报告中。
+
+## 6. 计数与封顶
+
+引擎可以给计数设上限（如 10,000 段），超出时 `total.capped=true`、数字为下限。`capabilities.limits.cap` 写明上限。基准测试对 `capped=true` 的查询只检查「下限不超过真值」。
+
+## 7. 版本回显
+
+每个成功响应都带 `versions`：
+```json
+{"spec": "0.3.0", "engine": "manticore-6.3.6+guji-0.1.0", "corpus": "book-text@c76c233", "normalizer": "charmap@61ed28e2"}
+```
+同一 `corpus` 与 `normalizer` 下，不同引擎的计数必须相同。
+
+## 8. 错误
+
+```json
+{"error": {"code": "bad_query", "message": "查询里没有可检索的字"}}
+```
+| code | HTTP | 何时 |
+|---|---|---|
+| `bad_query` | 400 | 参数不合法、查询没有可检索字、游标无效 |
+| `unsupported` | 400 | 引擎不支持该模式或参数 |
+| `not_found` | 404 | `fetch`/`list` 的标识不存在 |
+| `busy` | 503 | 排队满 |
+| `unavailable` | 503 | 索引未就绪、维护中 |
+| `timeout` | 504 | 超出时间预算，没有完整结果 |
+
+`message` 用中文写给人看，应当说明怎么改（例如「查询不足 4 字，near 等同 plain」）。
+
+---
+
+## 变更
+
+### 0.3.0（2026-12-06，相对设计 v0.2）
+- 一个 hit 改为**一段**，段内多处命中放进 `matches`，总数一律按段数（与 v0 实现、现有真值一致）。
+- `total` 字段改名 `passages` / `books`，去掉含义不清的 `hits`。
+- 去掉 `norm` 开关：只有一张归一表，繁简与异体不分开开关；要原字形用 `exact`。
+- 引文定位改用原字流（不含标点），比原文子串更稳。
+- near 的通配不匹配组字式占位。
+- 新增 `edition`、`list`、`not_found`；`books` 上限 5000。

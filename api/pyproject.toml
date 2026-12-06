@@ -1,0 +1,22 @@
+[project]
+name = "guji-search-ref"
+version = "0.3.0"
+description = "古籍正文全文搜索接口的参考实现（规范的可执行定义）"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8", "jsonschema>=4.18", "referencing>=0.30"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "reference"}
+packages = ["guji_search_ref"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["reference"]

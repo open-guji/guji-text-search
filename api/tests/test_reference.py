@@ -1,0 +1,124 @@
+"""参考实现的语义单测：这些断言就是规范。"""
+import pytest
+
+import guji_search_ref as g
+from guji_search_ref.naive import NaiveIndex
+
+
+def test_charmap_version():
+    assert g.charmap_version() == 'charmap@61ed28e2'
+
+
+def test_stream_skips_punct_and_maps():
+    o, n, off = g.stream('學而，時習之！AbC')
+    assert ''.join(o) == '學而時習之abc'
+    assert ''.join(n) == '学而时习之abc'
+    assert off == [0, 1, 3, 4, 5, 7, 8, 9]
+
+
+def test_zi_placeholder():
+    o, n, off = g.stream(':zi[亻爾]曰')
+    assert o == ['〓', '曰'] and off == [0, 7]
+
+
+def test_query_rules():
+    with pytest.raises(g.BadQuery):
+        g.parse_query('，。')
+    with pytest.raises(g.BadQuery):
+        g.parse_query('學', mode='fuzzy')
+    q = g.parse_query('之' * 70)
+    assert q.truncated and len(q.norm) == g.MAX_Q
+    assert not g.parse_query('學而時', 'near').near_active
+    assert g.parse_query('學而時習', 'near').near_active
+
+
+@pytest.mark.parametrize('raw,q,mode,hit', [
+    ('子曰學而時習之', '学而时习之', 'plain', True),
+    ('子曰學而時習之', '学而时习之', 'exact', False),
+    ('子曰學而，時習之', '學而時習之', 'exact', True),
+    ('學而時時習之', '學而時習之', 'plain', False),
+    ('學而時時習之', '學而時習之', 'near', True),     # 原文多一字
+    ('學而習之', '學而時習之', 'near', True),        # 原文少一字
+    ('學而時學之', '學而時習之', 'near', True),      # 换一字
+    ('學而時時學之', '學而時習之', 'near', False),   # 差两字
+    ('學而:zi[亻爾]習之', '學而時習之', 'near', False),  # 通配不匹配占位
+])
+def test_modes(raw, q, mode, hit):
+    assert g.matches_passage(raw, g.parse_query(q, mode)) is hit
+
+
+def test_containment():
+    texts = ['學而時習之', '学而时习之', '學而習之', '學而時時習之', '學,而時習之', '學而時學之', '不相干']
+    for q in ['學而時習之', '学而时习之', '學而習之']:
+        e, p, n = (g.parse_query(q, m) for m in ('exact', 'plain', 'near'))
+        for t in texts:
+            assert not g.matches_passage(t, e) or g.matches_passage(t, p)
+            assert not g.matches_passage(t, p) or g.matches_passage(t, n)
+
+
+def test_spans_overlap_and_offsets():
+    raw = '之之之'
+    assert g.find_spans(raw, g.parse_query('之之')) == [(0, 2), (1, 3)]
+    raw = '𠮷學而'
+    assert g.find_spans(raw, g.parse_query('學而')) == [(1, 3)]  # 码点偏移，𠮷 算 1
+
+
+def test_passages_and_seq():
+    md = '# 卷一\n\n甲乙丙。\n\n，。\n\n丁戊。\n'
+    ps = g.chapter_passages(md)
+    assert [p[0] for p in ps] == list(range(len(ps)))
+    assert ps[0][3] == '卷一' and ps[0][4].startswith('# 卷一')
+    assert all(g.norm_text(p[4]) for p in ps)
+
+
+def test_long_line_split():
+    md = ('甲' * 400 + '。') * 5 + '\n'
+    ps = g.passages(md)
+    assert len(ps) > 1 and all(len(g.orig_text(md[s:e])) <= g.text.MAXLEN for s, e, _ in ps)
+
+
+def test_ids_roundtrip():
+    r = g.parse_ref('guji:d59df01avcw0.default:001.3@學而時習之[1]')
+    assert (r.book, r.edition, r.chapter, r.seq, r.quote, r.occurrence, r.level) == \
+        ('d59df01avcw0', 'default', '001', 3, '學而時習之', 1, 'quote')
+    assert g.format_ref('d59df01avcw0', 'default', '001', 3) == 'guji:d59df01avcw0.default:001.3'
+    assert g.parse_ref('guji:d59df01avcw0.default').level == 'book'
+    for bad in ['guji:D59.default', 'guji:d59df01avcw0.default:001.03', 'guji:d59df01avcw0.default:001@x[1]',
+                'guji:d59df01avcw0.default:001.0@x[0]']:
+        with pytest.raises(ValueError):
+            g.parse_ref(bad)
+
+
+def test_quote_ref_survives_punctuation_edit():
+    raw = '學而時習之，又學而時習之。'
+    pid = 'guji:d59df01avcw0.default:001.0'
+    ref = g.occurrence_ref(pid, raw, 7, 12)
+    assert ref.endswith('@學而時習之[2]')
+    edited = '學而時習之；又「學而時習之」。'
+    r = g.parse_ref(ref)
+    s, e = g.resolve_quote(edited, r.quote, r.occurrence)
+    assert edited[s:e] == '學而時習之'
+
+
+def test_naive_counts_and_cursor(index):
+    b = index.search({'q': '学而时习之'})
+    assert b['total'] == {'passages': 3, 'books': 2, 'capped': False}
+    first = index.search({'q': '之', 'group': 'none', 'limit': 2})
+    seen = [h['id'] for h in first['hits']]
+    cur = first['next_cursor']
+    while cur:
+        page = index.search({'q': '之', 'group': 'none', 'limit': 2, 'cursor': cur})
+        seen += [h['id'] for h in page['hits']]
+        cur = page['next_cursor']
+    assert len(seen) == len(set(seen)) == first['total']['passages']
+
+
+def test_naive_books_filter(index):
+    b = index.search({'q': '学而时习之', 'books': 'd59df01avcw0,zzzzzzzzzzzz'})
+    assert b['total']['books'] == 1
+    assert [d['code'] for d in b['diagnostics']] == ['books_unknown']
+
+
+def test_naive_edition(index):
+    assert index.search({'q': '維基本', 'edition': 'wiki'})['total']['passages'] == 1
+    assert index.search({'q': '維基本'})['total']['passages'] == 0

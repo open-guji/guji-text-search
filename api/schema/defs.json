@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-guji.github.io/guji-text-search/api/schema/defs.json",
+  "title": "公用定义",
+  "$defs": {
+    "book_id": {
+      "type": "string",
+      "pattern": "^[0-9a-z]{12}$"
+    },
+    "edition": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,32}$"
+    },
+    "chapter": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "ref": {
+      "type": "string",
+      "description": "稳定标识，见 spec.md §2",
+      "pattern": "^guji:[0-9a-z]{12}\\.[A-Za-z0-9_-]{1,32}(:[A-Za-z0-9_-]{1,64}(\\.(0|[1-9][0-9]{0,6}))?)?(@[^\\[\\]]{1,256}\\[[1-9][0-9]{0,5}\\])?$"
+    },
+    "passage_ref": {
+      "type": "string",
+      "pattern": "^guji:[0-9a-z]{12}\\.[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,64}\\.(0|[1-9][0-9]{0,6})$"
+    },
+    "quote_ref": {
+      "type": "string",
+      "pattern": "^guji:[0-9a-z]{12}\\.[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,64}\\.(0|[1-9][0-9]{0,6})@[^\\[\\]]{1,256}\\[[1-9][0-9]{0,5}\\]$"
+    },
+    "mode": {
+      "enum": [
+        "plain",
+        "exact",
+        "near"
+      ]
+    },
+    "span": {
+      "type": "object",
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "versions": {
+      "type": "object",
+      "required": [
+        "spec",
+        "engine",
+        "corpus",
+        "normalizer"
+      ],
+      "properties": {
+        "spec": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1
+        },
+        "corpus": {
+          "type": "string",
+          "minLength": 1,
+          "examples": [
+            "book-text@c76c233"
+          ]
+        },
+        "normalizer": {
+          "type": "string",
+          "pattern": "^charmap@[0-9a-f]{8}$"
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "examples": [
+            "near_short_query",
+            "capped",
+            "books_unknown"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

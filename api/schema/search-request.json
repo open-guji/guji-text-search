@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-guji.github.io/guji-text-search/api/schema/search-request.json",
+  "title": "search 请求参数",
+  "type": "object",
+  "required": [
+    "q"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "q": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "mode": {
+      "$ref": "defs.json#/$defs/mode",
+      "default": "plain"
+    },
+    "books": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "逗号分隔"
+        },
+        {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "$ref": "defs.json#/$defs/book_id"
+          }
+        }
+      ]
+    },
+    "edition": {
+      "$ref": "defs.json#/$defs/edition",
+      "default": "default"
+    },
+    "group": {
+      "enum": [
+        "book",
+        "none"
+      ],
+      "default": "book"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 10
+    },
+    "per_book": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 3
+    },
+    "cursor": {
+      "type": "string",
+      "maxLength": 512
+    }
+  }
+}

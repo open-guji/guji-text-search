@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: guji-search-ref
+Version: 0.3.0
+Summary: 古籍正文全文搜索接口的参考实现（规范的可执行定义）
+License-Expression: Apache-2.0
+Requires-Python: >=3.10
+Provides-Extra: test
+Requires-Dist: pytest>=8; extra == "test"
+Requires-Dist: jsonschema>=4.18; extra == "test"
+Requires-Dist: referencing>=0.30; extra == "test"

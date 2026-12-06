@@ -1,0 +1,14 @@
+README.md
+pyproject.toml
+reference/guji_search_ref/__init__.py
+reference/guji_search_ref/ids.py
+reference/guji_search_ref/match.py
+reference/guji_search_ref/naive.py
+reference/guji_search_ref/text.py
+reference/guji_search_ref.egg-info/PKG-INFO
+reference/guji_search_ref.egg-info/SOURCES.txt
+reference/guji_search_ref.egg-info/dependency_links.txt
+reference/guji_search_ref.egg-info/requires.txt
+reference/guji_search_ref.egg-info/top_level.txt
+tests/test_reference.py
+tests/test_schema.py

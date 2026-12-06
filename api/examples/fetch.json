@@ -1,0 +1,43 @@
+{
+  "request": {
+    "path": "/v1/fetch",
+    "params": {
+      "id": "guji:d59df01avcw0.default:001.1@學而時習之[1]",
+      "context": 1
+    }
+  },
+  "status": 200,
+  "response": {
+    "id": "guji:d59df01avcw0.default:001.1",
+    "book_id": "d59df01avcw0",
+    "edition": "default",
+    "chapter": "001",
+    "seq": 1,
+    "label": "學而第一",
+    "text": "子曰：「學而時習之，不亦說乎？有朋自遠方來，不亦樂乎？人不知而不慍，不亦君子乎？」\n\n有子曰：「其爲人也孝弟，而好犯上者，鮮矣；不好犯上，而好作亂者，未之有也。」\n",
+    "prev": "guji:d59df01avcw0.default:001.0",
+    "next": "guji:d59df01avcw0.default:002.0",
+    "before": [
+      {
+        "id": "guji:d59df01avcw0.default:001.0",
+        "text": "# 學而第一\n"
+      }
+    ],
+    "after": [
+      {
+        "id": "guji:d59df01avcw0.default:002.0",
+        "text": "# 爲政第二\n"
+      }
+    ],
+    "versions": {
+      "spec": "0.3.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@61ed28e2"
+    },
+    "match": {
+      "start": 4,
+      "end": 9
+    }
+  }
+}

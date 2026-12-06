@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-guji.github.io/guji-text-search/api/schema/capabilities.json",
+  "title": "capabilities 响应",
+  "type": "object",
+  "required": [
+    "spec",
+    "engine",
+    "modes",
+    "ranking",
+    "limits",
+    "corpus",
+    "versions"
+  ],
+  "properties": {
+    "spec": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "modes": {
+      "type": "array",
+      "items": {
+        "$ref": "defs.json#/$defs/mode"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "level": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        null
+      ]
+    },
+    "ranking": {
+      "type": "string",
+      "description": "书与段的排序方式，人读"
+    },
+    "limits": {
+      "type": "object",
+      "required": [
+        "max_q",
+        "max_limit",
+        "max_books",
+        "cap",
+        "timeout_ms"
+      ],
+      "properties": {
+        "max_q": {
+          "type": "integer"
+        },
+        "max_limit": {
+          "type": "integer"
+        },
+        "max_books": {
+          "type": "integer"
+        },
+        "cap": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "计数上限，null 表示不封顶"
+        },
+        "timeout_ms": {
+          "type": "integer"
+        }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "required": [
+        "snapshot",
+        "books",
+        "passages"
+      ],
+      "properties": {
+        "snapshot": {
+          "type": "string"
+        },
+        "books": {
+          "type": "integer"
+        },
+        "passages": {
+          "type": "integer"
+        }
+      }
+    },
+    "versions": {
+      "$ref": "defs.json#/$defs/versions"
+    }
+  }
+}

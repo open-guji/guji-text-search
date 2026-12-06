@@ -1,0 +1,31 @@
+{
+  "request": {
+    "path": "/v1/list",
+    "params": {
+      "book": "d59df01avcw0"
+    }
+  },
+  "status": 200,
+  "response": {
+    "book_id": "d59df01avcw0",
+    "edition": "default",
+    "chapters": [
+      {
+        "chapter": "001",
+        "label": "學而第一",
+        "passages": 2
+      },
+      {
+        "chapter": "002",
+        "label": "爲政第二",
+        "passages": 2
+      }
+    ],
+    "versions": {
+      "spec": "0.3.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@61ed28e2"
+    }
+  }
+}

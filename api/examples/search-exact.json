@@ -1,0 +1,80 @@
+{
+  "request": {
+    "path": "/v1/search",
+    "params": {
+      "q": "學而時習之",
+      "mode": "exact"
+    }
+  },
+  "status": 200,
+  "response": {
+    "query": {
+      "q": "學而時習之",
+      "mode": "exact",
+      "normalized": "学而时习之",
+      "truncated": false,
+      "near_active": false
+    },
+    "total": {
+      "passages": 2,
+      "books": 2,
+      "capped": false
+    },
+    "groups": [
+      {
+        "book_id": "d59df01avcw0",
+        "hit_count": 1,
+        "group_capped": false,
+        "hits": [
+          {
+            "id": "guji:d59df01avcw0.default:001.1",
+            "book_id": "d59df01avcw0",
+            "chapter": "001",
+            "seq": 1,
+            "label": "學而第一",
+            "length": 82,
+            "matches": [
+              {
+                "start": 4,
+                "end": 9,
+                "ref": "guji:d59df01avcw0.default:001.1@學而時習之[1]"
+              }
+            ],
+            "snippet": "子曰：「<mark>學而時習之</mark>，不亦說乎？有朋自遠方來，不亦樂乎？人不知而不慍，不亦君子乎…"
+          }
+        ]
+      },
+      {
+        "book_id": "d59df01bxyz1",
+        "hit_count": 1,
+        "group_capped": false,
+        "hits": [
+          {
+            "id": "guji:d59df01bxyz1.default:001.1",
+            "book_id": "d59df01bxyz1",
+            "chapter": "001",
+            "seq": 1,
+            "label": "卷一",
+            "length": 49,
+            "matches": [
+              {
+                "start": 4,
+                "end": 9,
+                "ref": "guji:d59df01bxyz1.default:001.1@學而時習之[1]"
+              }
+            ],
+            "snippet": "夫子嘗言<mark>學而時習之</mark>，其義在是。又曰學而習之，蓋省文也。\n\n:zi[亻爾]曰學而…"
+          }
+        ]
+      }
+    ],
+    "next_cursor": null,
+    "diagnostics": [],
+    "versions": {
+      "spec": "0.3.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@61ed28e2"
+    }
+  }
+}

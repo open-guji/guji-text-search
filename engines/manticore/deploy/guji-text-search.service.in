@@ -1,0 +1,21 @@
+# 安装：把 @DATA@ @PYTHON@ @BIN@ 换成实际路径，放到 ~/.config/systemd/user/ 或 /etc/systemd/system/
+[Unit]
+Description=开源古籍 全文搜索（Manticore 引擎＋HTTP 服务）
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=@PYTHON@ -m guji_manticore.supervise --data @DATA@ --bin @BIN@ --port 19309 --budget 4
+Restart=on-failure
+RestartSec=5
+# 搜索引擎、Python 服务和它们读文件用的页缓存都算进同一个限额（11-25 实测：1 GiB 可运行，2 GB 稳，768 MiB 太紧）
+MemoryAccounting=yes
+MemoryHigh=1536M
+MemoryMax=2G
+MemorySwapMax=0
+KillMode=control-group
+TimeoutStopSec=30
+UMask=0077
+
+[Install]
+WantedBy=default.target

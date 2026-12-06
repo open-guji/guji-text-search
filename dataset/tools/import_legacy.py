@@ -17,8 +17,21 @@ EXTRA = ['学而时习之', '學而時習之', '淸明', '清明', '道可道非
 
 
 DIFFER = [('光', '水'), ('子', '只'), ('完', '烟'), ('玄', '滚'), ('寡', '关'), ('砌', '纤')]
-# 合并有争议、属产品决定的：先标待定，不计分
-UNDECIDED = [('三', '叁', '大写数字'), ('二', '贰', '大写数字'), ('天', '靔', '靔为天的罕用异体')]
+# 2026-12-06 归一表审定（charmap@66e5a872）后定下的：(id 名, 两字, 依据, 期望)
+DECIDED = [
+    ('不同·三叁', '三', '叁', '大写数字在契约帐目里有区分意义；charmap@66e5a872 起不合并', 'differ'),
+    ('不同·二贰', '二', '贰', '大写数字在契约帐目里有区分意义；charmap@66e5a872 起不合并', 'differ'),
+    ('异体·天靔', '天', '靔', '靔是天的罕用异体；charmap@66e5a872 起归到天', 'same'),
+    ('不同·予余', '予', '余', '予（我、给予）与余／餘分用', 'differ'),
+    ('不同·象像', '象', '像', '象与像在古文里分用', 'differ'),
+    ('不同·豫预', '豫', '预', '豫州、犹豫之豫与預不同', 'differ'),
+    ('不同·魏巍', '魏', '巍', '巍与魏不同', 'differ'),
+    ('不同·匈胸', '匈', '胸', '匈奴之匈不同于胸', 'differ'),
+    ('不同·一壹', '一', '壹', '大写数字不合并', 'differ'),
+    ('不同·它他', '它', '他', '它与他不同', 'differ'),
+    ('不同·柳柽', '柳', '柽', '柳与柽（檉）不同', 'differ'),
+    ('偏旁·金钅', '金', '钅', '偏旁归到本字（charmap@66e5a872 起反过来）', 'same'),
+]
 
 
 def dump(path, rows):
@@ -57,9 +70,9 @@ def main():
     for a, b in DIFFER:
         groups.append(dict(id=f'G{len(groups) + 1:02d}', name=f'不同·{a}{b}', mode='plain', queries=[a, b],
                            basis='两字音义皆不同，不是繁简或异体', status='ok', expect='differ'))
-    for a, b, why in UNDECIDED:
-        groups.append(dict(id=f'G{len(groups) + 1:02d}', name=f'待定·{a}{b}', mode='plain', queries=[a, b],
-                           basis=why + '；现表已合并，是否该合并待定', status='待定', expect='differ'))
+    for name, a, b, why, expect in DECIDED:
+        groups.append(dict(id=f'G{len(groups) + 1:02d}', name=name, mode='plain', queries=[a, b],
+                           basis=why, status='ok', expect=expect))
     dump(SUITES / 'S2-variants/groups.jsonl', groups)
     print(len(s1), len(s3), len(s4), len(groups))
 

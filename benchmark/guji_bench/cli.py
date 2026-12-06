@@ -74,9 +74,12 @@ def main(argv=None):
     ap.add_argument('--engine-host', default='', help='引擎所在机器的配置（人写），引擎不在本机时必填')
     ap.add_argument('--out', type=Path)
     ap.add_argument('--timeout', type=float, default=120)
+    ap.add_argument('--header', action='append', default=[], help='加请求头，如 "X-FT-Token: …"（引擎要令牌时用），可多次')
     a = ap.parse_args(argv)
+    headers = dict(h.split(':', 1) for h in a.header)
+    headers = {k.strip(): v.strip() for k, v in headers.items()}
     want = {s.strip() for s in a.suites.split(',') if s.strip()}
-    client = CheckedClient(a.url, _validator(), timeout=a.timeout)
+    client = CheckedClient(a.url, _validator(), timeout=a.timeout, headers=headers)
     corpus = json.loads((a.dataset / 'corpus/corpus.json').read_text())
     log = lambda m: print(m, file=sys.stderr, flush=True)
 

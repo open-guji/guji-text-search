@@ -85,3 +85,30 @@ def test_reader_url(service):
     assert h['url'] == f'https://www.openguji.com/read/d59df01avcw0/001?ft=001%3A{a}-{a + 5}&ftq=%E5%AD%B8%E8%80%8C%E6%99%82%E7%BF%92%E4%B9%8B'
     f = e2.fetch({'id': h['matches'][0]['ref']})
     assert f['url'] == h['url']
+
+
+def test_token_required_when_configured(service):
+    import threading
+    import urllib.error
+    import urllib.request
+    from guji_manticore.server import make_server
+    _, eng, _ = service
+    srv = make_server(eng, port=0, token='s3cret')
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_address[1]}'
+    try:
+        def get(path, headers=None):
+            req = urllib.request.Request(base + path, headers=headers or {})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        q = '/v1/search?q=%E5%AD%B8'
+        assert get('/healthz') == 200
+        assert get(q) == 404
+        assert get(q, {'X-FT-Token': 'wrong'}) == 404
+        assert get(q, {'X-FT-Token': 's3cret'}) == 200
+        assert get(q, {'Authorization': 'Bearer s3cret'}) == 200
+    finally:
+        srv.shutdown()

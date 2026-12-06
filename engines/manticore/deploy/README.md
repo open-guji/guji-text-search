@@ -1,0 +1,83 @@
+# 部署到上海搜索机（给 Ops）
+
+机器：上海搜索机（与 search-pg 同机；机器情况、登录方式见网站仓 `indexer/README.md` 历史版本与 Ops 自己的记录，本文不写地址与凭据）。
+2 vCPU、3.6 GB 内存、60 GB 盘，连不上 GitHub。Meili 已下线，腾出的内存给本服务（systemd 限 2 GB）。
+
+服务：Manticore searchd（只听 127.0.0.1:19308）＋ Python HTTP 服务（对外端口见下，**必须配令牌**）。
+网站经 EdgeOne 边缘函数 `/api/fulltext` 访问它（`FULLTEXT_ORIGIN`、`FULLTEXT_TOKEN` 两个环境变量）。
+
+## 0. 先看余量（结果回给 Web）
+
+```bash
+df -h /opt /root; free -m; nproc; systemctl is-active postgresql search-api 2>/dev/null; git -C /root/book-text log -1 --format='%H %cd'
+```
+
+建库时要约 22 GB 空盘（段库 5.5 GB＋RT 6.6 GB＋建索引临时文件约 8 GB，建完删临时文件后常驻约 12 GB）。
+
+## 1. 放程序
+
+在能连 GitHub 的机器上（美国机）取本仓 main 和 Manticore 包，经 SSH 推过去：
+
+```bash
+git clone --depth 1 https://github.com/open-guji/guji-text-search && cd guji-text-search
+curl -LO https://repo.manticoresearch.com/repository/manticoresearch_noble/dists/jammy/main/binary-amd64/manticore_29.9.0-26091108-58e88d5ab_amd64.deb
+echo '2d783d6f955cc6aca16f225c10da527e5bbd3e14fd29c439b04953657c43a12d  manticore_29.9.0-26091108-58e88d5ab_amd64.deb' | sha256sum -c
+tar cf - api engines/manticore manticore_29.9.0-*.deb | ssh <搜索机> 'sudo mkdir -p /opt/guji-text-search && sudo tar xf - -C /opt/guji-text-search'
+```
+
+搜索机上：
+
+```bash
+cd /opt/guji-text-search
+sudo dpkg-deb -x manticore_29.9.0-*.deb /opt/guji-text-search/manticore      # 只解包，不装系统服务
+sudo python3 -m venv venv && sudo venv/bin/pip install -q -e api -e engines/manticore   # 两个包都没有第三方依赖，不用联网镜像
+sudo useradd --system --home /var/lib/guji-text-search --shell /usr/sbin/nologin guji-search || true
+sudo mkdir -p /var/lib/guji-text-search && sudo chown guji-search: /var/lib/guji-text-search
+```
+
+## 2. 建库（约 40–60 分钟，错开 search-pg 夜间入库）
+
+用机上的 book-text 检出（只读），记下它的提交号：
+
+```bash
+C=$(git -C /root/book-text rev-parse HEAD)
+sudo -u guji-search nice -n 10 ionice -c3 /opt/guji-text-search/venv/bin/python -m guji_manticore.build all \
+  --text-root /root/book-text --commit "$C" --data /var/lib/guji-text-search/data \
+  --bin /opt/guji-text-search/manticore/usr/bin --jobs 2
+```
+
+`guji-search` 用户要能读 `/root/book-text`（只读）；读不了就先 `sudo cp -a` 一份到 `/var/lib/guji-text-search/book-text` 再建。
+最后一行是 `attached <段数>`（全库约 185 万）才算成功；成功后可删 `data/plain/` 下的临时文件。
+
+## 3. 令牌、端口、服务
+
+```bash
+# 令牌：机上生成，同一把交给 Deploy 配到网站 FULLTEXT_TOKEN；不进仓、不进聊天
+echo "GUJI_SEARCH_TOKEN=$(openssl rand -hex 24)" | sudo tee /etc/guji-text-search.env >/dev/null && sudo chmod 600 /etc/guji-text-search.env
+sed -e 's#@PYTHON@#/opt/guji-text-search/venv/bin/python#' -e 's#@DATA@#/var/lib/guji-text-search/data#' \
+    -e 's#@BIN@#/opt/guji-text-search/manticore/usr/bin#' -e 's#@HOST@#0.0.0.0#' -e 's#@PORT@#8765#' \
+    /opt/guji-text-search/engines/manticore/deploy/guji-text-search.service.in | sudo tee /etc/systemd/system/guji-text-search.service >/dev/null
+sudo systemctl daemon-reload && sudo systemctl enable --now guji-text-search
+curl -s localhost:8765/healthz                                     # 应回 ok 和 versions
+curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8765/v1/search?q=%E5%AD%B8'   # 不带令牌应是 404
+```
+
+端口 8765 要在轻量服务器防火墙放行（只给 EdgeOne 回源用；能限源 IP 段就限）。
+
+## 4. 在机上复测性能（2 GB 限额下）
+
+```bash
+cd /tmp && git clone ... 或 tar 推本仓 benchmark/ dataset/ api/ 过去
+sudo /opt/guji-text-search/venv/bin/pip install -q -e /tmp/guji-text-search/benchmark
+TOKEN=$(sudo sed -n 's/^GUJI_SEARCH_TOKEN=//p' /etc/guji-text-search.env)
+/opt/guji-text-search/venv/bin/python -m guji_bench --url http://127.0.0.1:8765 --header "X-FT-Token: $TOKEN" \
+  --suites S5,S6 --cold-cmd 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches' --engine-host '上海搜索机 2vCPU 3.6GB（服务限 2GB）' \
+  --out /tmp/manticore-shanghai.json
+systemctl show guji-text-search -p MemoryCurrent -p MemoryPeak; free -m
+```
+
+把 `/tmp/manticore-shanghai.json` 和内存两行回给 Web。判据：S6 冷查询全部在 4 秒内；MemoryPeak 不到 2 GB；search-pg 搜索延迟不明显变差。
+
+## 5. 换语料
+
+现在没有增量：换 book-text 快照就整库重建到新目录（`--data /var/lib/guji-text-search/data-新`），建好后改服务单元里的 `--data`、重启，确认 /healthz 的 corpus 版本变了再删旧目录。

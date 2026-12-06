@@ -6,9 +6,10 @@ import urllib.request
 
 
 class Client:
-    def __init__(self, base, timeout=120):
+    def __init__(self, base, timeout=120, headers=None):
         self.base = base.rstrip('/')
         self.timeout = timeout
+        self.headers = dict(headers or {})
         self.calls = 0
 
     def get(self, path, params=None):
@@ -18,7 +19,7 @@ class Client:
         t = time.perf_counter()
         self.calls += 1
         try:
-            with urllib.request.urlopen(url, timeout=self.timeout) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=self.headers), timeout=self.timeout) as r:
                 status, data = r.status, r.read()
         except urllib.error.HTTPError as e:
             status, data = e.code, e.read()

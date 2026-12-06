@@ -3,6 +3,7 @@
     python -m guji_manticore.supervise --data DATA --bin MANTICORE_BIN [--port 19309] [--budget 4]
 """
 import argparse
+import os
 import signal
 import sys
 import threading
@@ -32,7 +33,7 @@ def main(argv=None):
     with Searchd(a.data, a.bin, a.searchd_port) as sd:
         eng = Engine(a.data / 'store.sqlite', sd.endpoint, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
-        srv = make_server(eng, a.host, a.port, a.concurrency, a.queue)
+        srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         print(f'listening http://{a.host}:{a.port}', flush=True)

@@ -14,7 +14,7 @@ from pathlib import Path
 
 _DEFAULT_CHARMAP = Path(__file__).resolve().parents[2] / 'normalization' / 'charmap.json'
 
-HAN = re.compile(r'[㐀-䶿一-鿿豈-﫿\U00020000-\U0003134f]')
+HAN = re.compile('[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f]')  # 用转义写，免得编辑器把兼容区字归一成统一区字
 # 组字式／阙文：整体算一个字位，用占位符进字流（不与任何查询字相等，又不让短语跨过它）
 ZI = re.compile(r':zi\[[^\]]*\]|\[\[[^\]]*\]\]|\[[^\[\]\s]{1,12}[*/][^\[\]\s]{1,12}\]|\{[^{}\s]{2,6}\}|\[[0-9A-F]{4,5}\]')
 PLACEHOLDER = '〓'

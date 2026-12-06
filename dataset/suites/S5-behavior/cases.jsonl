@@ -1,0 +1,14 @@
+{"id": "B01", "name": "无可检索字报 bad_query", "path": "/v1/search", "params": {"q": "，。！？"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B02", "name": "未知模式报 bad_query", "path": "/v1/search", "params": {"q": "學而", "mode": "fuzzy"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B03", "name": "limit 越界", "path": "/v1/search", "params": {"q": "學而", "limit": 51}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B04", "name": "超 64 字截断", "path": "/v1/search", "params": {"q": "之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之之"}, "expect": {"status": 200, "query.truncated": true, "query.normalized.len": 64}}
+{"id": "B05", "name": "near 短查询等同 plain 并提示", "path": "/v1/search", "params": {"q": "學而時", "mode": "near"}, "expect": {"status": 200, "query.near_active": false, "diagnostics.has": "near_short_query", "same_total_as": {"q": "學而時", "mode": "plain"}}}
+{"id": "B06", "name": "版本回显与语料一致", "path": "/v1/search", "params": {"q": "學而時習之"}, "expect": {"status": 200, "versions.corpus": "$corpus.snapshot", "versions.normalizer": "$corpus.normalizer"}}
+{"id": "B07", "name": "游标翻完不重不漏（平铺）", "path": "/v1/search", "params": {"q": "學而時習之", "group": "none", "limit": 50}, "expect": {"status": 200, "cursor_walk": "passages"}}
+{"id": "B08", "name": "游标翻完不重不漏（按书）", "path": "/v1/search", "params": {"q": "學而時習之", "group": "book", "limit": 50}, "expect": {"status": 200, "cursor_walk": "books"}}
+{"id": "B09", "name": "坏游标报 bad_query", "path": "/v1/search", "params": {"q": "學而", "cursor": "%%%"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B10", "name": "books 限定只出这些书", "path": "/v1/search", "params": {"q": "學而時習之", "books": "$truth.S1.top3_books"}, "expect": {"status": 200, "groups.book_ids_subset_of_param": true}}
+{"id": "B11", "name": "exact 不多于 plain 不多于 near", "path": "/v1/search", "params": {"q": "學而時習之"}, "expect": {"status": 200, "monotone_modes": true}}
+{"id": "B12", "name": "fetch 引文标识找回命中", "path": "/v1/fetch", "params": {"id": "$first_match_ref", "context": 1}, "expect": {"status": 200, "match.text_equals_quote": true}}
+{"id": "B13", "name": "fetch 不存在报 not_found", "path": "/v1/fetch", "params": {"id": "guji:zzzzzzzzzzzz.default:001.0"}, "expect": {"status": 404, "error": "not_found"}}
+{"id": "B14", "name": "所有成功响应符合 Schema", "path": "*", "params": {}, "expect": {"schema_valid": true}}

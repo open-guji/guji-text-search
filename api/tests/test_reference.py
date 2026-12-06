@@ -122,3 +122,12 @@ def test_naive_books_filter(index):
 def test_naive_edition(index):
     assert index.search({'q': '維基本', 'edition': 'wiki'})['total']['passages'] == 1
     assert index.search({'q': '維基本'})['total']['passages'] == 0
+
+
+def test_han_ranges():
+    from guji_search_ref.text import HAN
+    for c in ['㐀', '一', '鿿', '豈', '﫿', '𠀀', '\U0003134f']:
+        assert HAN.match(c), hex(ord(c))
+    for c in ['', '쨥', 'Ａ', '', 'ﬀ', '。']:
+        assert not HAN.match(c), hex(ord(c))
+    assert g.orig_text('并州汾水溢。曰') == '并州汾水溢曰'

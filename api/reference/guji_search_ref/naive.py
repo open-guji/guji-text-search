@@ -11,7 +11,7 @@ from .ids import format_ref, occurrence_ref, parse_ref, resolve_quote
 from .match import MAX_Q, BadQuery, find_spans, matches_passage, parse_query
 from .text import chapter_passages, charmap_version
 
-SPEC_VERSION = '0.3.0'
+SPEC_VERSION = '0.3.1'
 MAX_BOOKS = 5000
 SNIPPET_RADIUS = 30
 

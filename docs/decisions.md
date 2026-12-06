@@ -2,6 +2,8 @@
 
 按时间倒序，一条一行，写清谁定的。
 
+- **2026-12-06 sheldon 授权自定**：归一表换成 **charmap@66e5a872**：拆开 64 个音义不同却被合并的字（光水、子只、大写数字等），偏旁改归本字；繁简一对多仍照 OpenCC 合并。依据与逐条理由见 `api/normalization/review/README.md`、`api/normalization/revisions/2026-12-06.tsv`。
+- **2026-12-06 sheldon**：Manticore 全文搜索上线网站；网页搜索界面另行设计。
 - **2026-12-06 sheldon**：引擎用 **Manticore**，不再用 Tantivy。网站仓 `kaiyuanguji-web/fulltext/`（Tantivy 版）不再发展，等本仓 Manticore 引擎接上网站后删除。
 - **2026-12-06 sheldon**：新建本仓 `open-guji/guji-text-search`，接口、评测数据、跑分、引擎实现、MCP 五部分独立分开。
 - **2026-12-06（默认，未有异议）**：稳定段落 id 用 `guji:<书id>.<版本>:<章>.<段>`；C3Bench 许可暂不去问，S7 最后做。

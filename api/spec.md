@@ -141,7 +141,7 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 
 每个成功响应都带 `versions`：
 ```json
-{"spec": "0.3.1", "engine": "manticore-6.3.6+guji-0.1.0", "corpus": "book-text@c76c233", "normalizer": "charmap@61ed28e2"}
+{"spec": "0.3.1", "engine": "manticore-6.3.6+guji-0.1.0", "corpus": "book-text@c76c233", "normalizer": "charmap@66e5a872"}
 ```
 同一 `corpus` 与 `normalizer` 下，不同引擎的计数必须相同。
 

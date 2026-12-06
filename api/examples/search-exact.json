@@ -74,7 +74,7 @@
       "spec": "0.3.1",
       "engine": "naive-reference",
       "corpus": "fixture@1",
-      "normalizer": "charmap@61ed28e2"
+      "normalizer": "charmap@66e5a872"
     }
   }
 }

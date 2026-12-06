@@ -6,7 +6,7 @@ from guji_search_ref.naive import NaiveIndex
 
 
 def test_charmap_version():
-    assert g.charmap_version() == 'charmap@61ed28e2'
+    assert g.charmap_version() == 'charmap@66e5a872'
 
 
 def test_stream_skips_punct_and_maps():

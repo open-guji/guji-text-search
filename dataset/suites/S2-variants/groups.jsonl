@@ -25,6 +25,15 @@
 {"id": "G25", "name": "不同·玄滚", "mode": "plain", "queries": ["玄", "滚"], "basis": "两字音义皆不同，不是繁简或异体", "status": "ok", "expect": "differ"}
 {"id": "G26", "name": "不同·寡关", "mode": "plain", "queries": ["寡", "关"], "basis": "两字音义皆不同，不是繁简或异体", "status": "ok", "expect": "differ"}
 {"id": "G27", "name": "不同·砌纤", "mode": "plain", "queries": ["砌", "纤"], "basis": "两字音义皆不同，不是繁简或异体", "status": "ok", "expect": "differ"}
-{"id": "G28", "name": "待定·三叁", "mode": "plain", "queries": ["三", "叁"], "basis": "大写数字；现表已合并，是否该合并待定", "status": "待定", "expect": "differ"}
-{"id": "G29", "name": "待定·二贰", "mode": "plain", "queries": ["二", "贰"], "basis": "大写数字；现表已合并，是否该合并待定", "status": "待定", "expect": "differ"}
-{"id": "G30", "name": "待定·天靔", "mode": "plain", "queries": ["天", "靔"], "basis": "靔为天的罕用异体；现表已合并，是否该合并待定", "status": "待定", "expect": "differ"}
+{"id": "G28", "name": "不同·三叁", "mode": "plain", "queries": ["三", "叁"], "basis": "大写数字在契约帐目里有区分意义；charmap@66e5a872 起不合并", "status": "ok", "expect": "differ"}
+{"id": "G29", "name": "不同·二贰", "mode": "plain", "queries": ["二", "贰"], "basis": "大写数字在契约帐目里有区分意义；charmap@66e5a872 起不合并", "status": "ok", "expect": "differ"}
+{"id": "G30", "name": "异体·天靔", "mode": "plain", "queries": ["天", "靔"], "basis": "靔是天的罕用异体；charmap@66e5a872 起归到天", "status": "ok", "expect": "same"}
+{"id": "G31", "name": "不同·予余", "mode": "plain", "queries": ["予", "余"], "basis": "予（我、给予）与余／餘分用", "status": "ok", "expect": "differ"}
+{"id": "G32", "name": "不同·象像", "mode": "plain", "queries": ["象", "像"], "basis": "象与像在古文里分用", "status": "ok", "expect": "differ"}
+{"id": "G33", "name": "不同·豫预", "mode": "plain", "queries": ["豫", "预"], "basis": "豫州、犹豫之豫与預不同", "status": "ok", "expect": "differ"}
+{"id": "G34", "name": "不同·魏巍", "mode": "plain", "queries": ["魏", "巍"], "basis": "巍与魏不同", "status": "ok", "expect": "differ"}
+{"id": "G35", "name": "不同·匈胸", "mode": "plain", "queries": ["匈", "胸"], "basis": "匈奴之匈不同于胸", "status": "ok", "expect": "differ"}
+{"id": "G36", "name": "不同·一壹", "mode": "plain", "queries": ["一", "壹"], "basis": "大写数字不合并", "status": "ok", "expect": "differ"}
+{"id": "G37", "name": "不同·它他", "mode": "plain", "queries": ["它", "他"], "basis": "它与他不同", "status": "ok", "expect": "differ"}
+{"id": "G38", "name": "不同·柳柽", "mode": "plain", "queries": ["柳", "柽"], "basis": "柳与柽（檉）不同", "status": "ok", "expect": "differ"}
+{"id": "G39", "name": "偏旁·金钅", "mode": "plain", "queries": ["金", "钅"], "basis": "偏旁归到本字（charmap@66e5a872 起反过来）", "status": "ok", "expect": "same"}

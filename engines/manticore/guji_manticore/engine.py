@@ -1,0 +1,318 @@
+"""查询：实现 api/spec.md 的 search、fetch、list、capabilities。
+
+判定语义一律调用 api 参考实现（guji_search_ref），倒排只负责快速找候选：
+- plain：grams/chars 短语匹配就是精确的连续子串，不再复核；按书 GROUP BY 计数。
+- exact：plain 召回后，逐段在原字流上复核。
+- near：near_expression 候选（超集）分批取，逐段用 near_regex 复核。先复核、再分页，绝不先截候选。
+复核超过时间预算或候选超过上限时报 timeout，不返回不完整结果。
+"""
+import time
+from urllib.parse import quote
+
+import guji_search_ref as g
+from guji_search_ref.match import BadQuery
+from guji_search_ref.naive import MAX_BOOKS, NotFound, _cursor_decode, _cursor_encode, _int, snippet
+
+from . import __version__, tokens
+from .searchd import SqlError, SqlTimeout, sql
+from .store import Store
+
+SPEC = '0.3.1'
+BATCH = 4096
+
+
+class Unavailable(RuntimeError):
+    pass
+
+
+class Timeout(RuntimeError):
+    pass
+
+
+class Engine:
+    def __init__(self, store_path, endpoint='http://127.0.0.1:19308', table='corpus_rt', budget_s=4.0,
+                 max_candidates=400_000, manticore_version='', site_url=None):
+        self.store = Store(store_path)
+        if self.store.meta.get('normalizer') != g.charmap_version():
+            raise RuntimeError(f'段库归一表 {self.store.meta.get("normalizer")} 与参考实现 {g.charmap_version()} 不一致，须重建')
+        self.endpoint, self.table = endpoint, table
+        self.budget_s = budget_s
+        self.site_url = site_url.rstrip('/') if site_url else None
+        self.max_candidates = max_candidates
+        self.nbooks = len(self.store.book_no)
+        self.engine_name = f'manticore{("-" + manticore_version) if manticore_version else ""}+guji-{__version__}'
+
+    # ---------- 公用 ----------
+    def versions(self):
+        return {'spec': SPEC, 'engine': self.engine_name, 'corpus': self.store.meta['snapshot'],
+                'normalizer': self.store.meta['normalizer']}
+
+    def _sql(self, q, deadline=None):
+        timeout = 30.0 if deadline is None else deadline - time.monotonic()
+        if timeout <= 0:
+            raise Timeout('超出时间预算')
+        try:
+            return sql(self.endpoint, q, timeout=timeout)
+        except SqlTimeout as e:
+            raise Timeout(f'索引查询超时：{e}')
+        except SqlError as e:
+            raise Unavailable(str(e))
+
+    def _where(self, expr, book_filter):
+        w = "MATCH('" + expr + "')"
+        if book_filter is not None:
+            w += ' AND book IN (' + ','.join(map(str, sorted(book_filter))) + ')'
+        return w
+
+    # ---------- 计数与候选 ----------
+    def _plain_counts(self, query, book_filter):
+        """[(book_no, n)]：按段数降序、书号升序。"""
+        n = max(1, self.nbooks)
+        rows = self._sql(f'SELECT book, count(*) AS n FROM {self.table} WHERE '
+                         f'{self._where(tokens.expression(query.norm), book_filter)} '
+                         f'GROUP BY book ORDER BY n DESC, book ASC LIMIT {n} '
+                         f'OPTION max_matches={n}, ranker=none, accurate_aggregation=1')
+        return [(r['book'], r['n']) for r in rows]
+
+    def _verified(self, query, book_filter):
+        """exact / near：分批取候选、逐段复核，返回按 id 升序的 [(id, book_no)]。"""
+        if query.mode == 'exact':
+            expr = tokens.expression(query.norm)
+            needle = query.orig
+            check = lambda raw, norm: needle in g.orig_text(raw)
+            cols = 'id, book_no, raw, norm'
+        else:
+            expr = tokens.near_expression(query.norm)
+            rx = g.near_regex(query.norm)
+            check = lambda raw, norm: rx.search(norm) is not None
+            cols = 'id, book_no, \'\', norm'
+        deadline = time.monotonic() + self.budget_s
+        last, seen, out = 0, 0, []
+        while True:
+            ids = [r['id'] for r in self._sql(
+                f'SELECT id FROM {self.table} WHERE {self._where(expr, book_filter)} AND id > {last} '
+                f'ORDER BY id ASC LIMIT {BATCH} OPTION max_matches={BATCH}, ranker=none, '
+                f'max_query_time={max(1, int((deadline - time.monotonic()) * 1000))}', deadline)]
+            if not ids:
+                break
+            seen += len(ids)
+            if seen > self.max_candidates:
+                raise Timeout(f'候选超过 {self.max_candidates} 段，请把查询写长一些或限定书')
+            rows = self.store.rows(ids, cols)
+            for i in ids:
+                r = rows.get(i)
+                if r is None:
+                    raise Unavailable('索引与段库不一致：缺段 %d' % i)
+                if check(r[2], r[3]):
+                    out.append((i, r[1]))
+            if time.monotonic() > deadline:
+                raise Timeout('复核超出时间预算，没有完整结果')
+            last = ids[-1]
+            if len(ids) < BATCH:
+                break
+        return out
+
+    # ---------- search ----------
+    def search(self, params):
+        mode = params.get('mode') or 'plain'
+        query = g.parse_query(params.get('q', ''), mode)
+        edition = params.get('edition') or 'default'
+        if edition != 'default':
+            return self._err('unsupported', '本引擎只索引 default 版本')
+        group = params.get('group') or 'book'
+        if group not in ('book', 'none'):
+            raise BadQuery('group 必须是 book 或 none')
+        limit = _int(params, 'limit', 10, 1, 50)
+        per_book = _int(params, 'per_book', 3, 1, 20)
+        offset = _cursor_decode(params['cursor']) if params.get('cursor') else 0
+        books = params.get('books')
+        if isinstance(books, str):
+            books = [b for b in books.split(',') if b]
+        diagnostics = []
+        book_filter = None
+        if books is not None:
+            if len(books) > MAX_BOOKS:
+                raise BadQuery(f'books 最多 {MAX_BOOKS} 个')
+            book_filter = {self.store.book_no[b] for b in books if b in self.store.book_no}
+            unknown = len(set(books)) - len(book_filter)
+            if unknown:
+                diagnostics.append({'code': 'books_unknown', 'message': f'{unknown} 个书 id 不在语料里'})
+        if mode == 'near' and not query.near_active:
+            diagnostics.append({'code': 'near_short_query', 'message': '查询不足 4 字，near 等同 plain'})
+
+        effective_plain = mode == 'plain' or (mode == 'near' and not query.near_active)
+        if book_filter is not None and not book_filter:
+            counts, verified = [], []
+        elif effective_plain:
+            counts, verified = self._plain_counts(query, book_filter), None
+        else:
+            verified = self._verified(query, book_filter)
+            agg = {}
+            for _, b in verified:
+                agg[b] = agg.get(b, 0) + 1
+            counts = sorted(agg.items(), key=lambda x: (-x[1], x[0]))
+
+        body = {'query': {'q': query.q, 'mode': mode, 'normalized': query.norm,
+                          'truncated': query.truncated, 'near_active': query.near_active},
+                'total': {'passages': sum(n for _, n in counts), 'books': len(counts), 'capped': False}}
+        if books is not None:
+            body['query']['books'] = len(books)
+
+        def ids_for(book_no, start, k):
+            if verified is not None:
+                return [i for i, b in verified if b == book_no][start:start + k]
+            rows = self._sql(f'SELECT id FROM {self.table} WHERE {self._where(tokens.expression(query.norm), {book_no})} '
+                             f'ORDER BY id ASC LIMIT {start}, {k} OPTION max_matches={start + k}, ranker=none')
+            return [r['id'] for r in rows]
+
+        if group == 'book':
+            page = counts[offset:offset + limit]
+            want = [(b, ids_for(b, 0, per_book)) for b, _ in page]
+            rows = self.store.rows([i for _, ids in want for i in ids])
+            body['groups'] = [{'book_id': self.store.book_of[b], 'hit_count': n, 'group_capped': False,
+                               'hits': [self._hit(query, rows[i]) for i in ids]}
+                              for (b, n), (_, ids) in zip(page, want)]
+            more = offset + limit < len(counts)
+        else:
+            picked, skip, need = [], offset, limit
+            for b, n in counts:
+                if need <= 0:
+                    break
+                if skip >= n:
+                    skip -= n
+                    continue
+                ids = ids_for(b, skip, min(need, n - skip))
+                picked += ids
+                need -= len(ids)
+                skip = 0
+            rows = self.store.rows(picked)
+            body['hits'] = [self._hit(query, rows[i]) for i in picked]
+            more = offset + limit < body['total']['passages']
+        body['next_cursor'] = _cursor_encode(offset + limit) if more else None
+        body['diagnostics'] = diagnostics
+        body['versions'] = self.versions()
+        return body
+
+    def _pid(self, row):
+        return g.format_ref(self.store.book_of[row[1]], row[2], row[3], row[4])
+
+    def _url(self, row, span=None, q=None):
+        """阅读页链接：/read/<书>/<章>，有命中时带 ft=<章>:<章内起>-<止> 与 ftq（网站阅读页的定位参数）。"""
+        if not self.site_url:
+            return None
+        u = f'{self.site_url}/read/{self.store.book_of[row[1]]}/{row[3]}'
+        if span:
+            a, b = row[8] + span[0], row[8] + span[1]
+            u += f'?ft={quote(f"{row[3]}:{a}-{b}")}&ftq={quote(q or row[6][span[0]:span[1]])}'
+        return u
+
+    def _hit(self, query, row):
+        pid = self._pid(row)
+        raw = row[6]
+        spans = g.find_spans(raw, query)
+        if not spans:
+            raise Unavailable(f'段 {pid} 被召回但定位不到命中，索引与段库不一致')
+        hit = {'id': pid, 'book_id': self.store.book_of[row[1]], 'chapter': row[3], 'seq': row[4],
+               'label': row[5], 'length': len(raw),
+               'matches': [{'start': s, 'end': e, 'ref': g.occurrence_ref(pid, raw, s, e)} for s, e in spans],
+               'snippet': snippet(raw, spans)}
+        url = self._url(row, spans[0])
+        if url:
+            hit['url'] = url
+        return hit
+
+    # ---------- fetch / list / capabilities ----------
+    def fetch(self, params):
+        try:
+            ref = g.parse_ref(params.get('id', ''))
+        except ValueError as e:
+            raise BadQuery(str(e))
+        if ref.level not in ('passage', 'quote'):
+            raise BadQuery('fetch 只接受段标识或引文标识')
+        context = _int(params, 'context', 0, 0, 5)
+        bn = self.store.book_no.get(ref.book)
+        row = bn and self.store.locate(bn, ref.edition, ref.chapter, ref.seq)
+        if not row:
+            raise NotFound('没有这一段')
+        before, after = [], []
+        r = row
+        for _ in range(context):
+            r = self.store.neighbor(r, -1)
+            if not r:
+                break
+            before.insert(0, {'id': self._pid(r), 'text': r[6]})
+        r = row
+        for _ in range(context):
+            r = self.store.neighbor(r, 1)
+            if not r:
+                break
+            after.append({'id': self._pid(r), 'text': r[6]})
+        prev, nxt = self.store.neighbor(row, -1), self.store.neighbor(row, 1)
+        body = {'id': self._pid(row), 'book_id': ref.book, 'edition': row[2], 'chapter': row[3], 'seq': row[4],
+                'label': row[5], 'text': row[6],
+                'prev': self._pid(prev) if prev else None, 'next': self._pid(nxt) if nxt else None,
+                'before': before, 'after': after, 'versions': self.versions()}
+        if ref.level == 'quote':
+            span = g.resolve_quote(row[6], ref.quote, ref.occurrence)
+            if span is None:
+                raise NotFound('本段找不到这处引文')
+            body['match'] = {'start': span[0], 'end': span[1]}
+        url = self._url(row, body.get('match') and span)
+        if url:
+            body['url'] = url
+        return body
+
+    def list(self, params):
+        book = params.get('book', '')
+        ed = params.get('edition') or 'default'
+        bn = self.store.book_no.get(book)
+        chs = bn and self.store.chapters(bn, ed)
+        if not chs:
+            raise NotFound('没有这部书或版本')
+        return {'book_id': book, 'edition': ed,
+                'chapters': [{'chapter': c, 'label': lab, 'passages': n} for c, lab, n in chs],
+                'versions': self.versions()}
+
+    def capabilities(self):
+        return {'spec': SPEC, 'engine': self.engine_name, 'modes': ['plain', 'exact', 'near'], 'level': None,
+                'ranking': '书按命中段数降序、同数按书 id；书内按章号、段序号',
+                'limits': {'max_q': g.MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None,
+                           'timeout_ms': int(self.budget_s * 1000)},
+                'corpus': {'snapshot': self.store.meta['snapshot'], 'books': self.nbooks,
+                           'passages': self.store.passages},
+                'versions': self.versions()}
+
+    @staticmethod
+    def _err(code, msg):
+        raise _ApiError(code, msg)
+
+    def handle(self, path, params):
+        try:
+            if path == '/v1/search':
+                return 200, self.search(params)
+            if path == '/v1/fetch':
+                return 200, self.fetch(params)
+            if path == '/v1/list':
+                return 200, self.list(params)
+            if path == '/v1/capabilities':
+                return 200, self.capabilities()
+            return 404, {'error': {'code': 'not_found', 'message': '没有这个接口'}}
+        except BadQuery as e:
+            return 400, {'error': {'code': 'bad_query', 'message': str(e)}}
+        except NotFound as e:
+            return 404, {'error': {'code': 'not_found', 'message': str(e)}}
+        except _ApiError as e:
+            return e.status, {'error': {'code': e.code, 'message': str(e)}}
+        except Timeout as e:
+            return 504, {'error': {'code': 'timeout', 'message': str(e)}}
+        except Unavailable as e:
+            return 503, {'error': {'code': 'unavailable', 'message': str(e)}}
+
+
+class _ApiError(Exception):
+    STATUS = {'unsupported': 400, 'busy': 503, 'unavailable': 503, 'timeout': 504}
+
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+        self.status = self.STATUS.get(code, 400)

@@ -1,16 +1,43 @@
 # Manticore 引擎
 
-算法：切段后把归一字流拆成单字与相邻双字，按码点编成 ASCII token 存进 Manticore（带位置，做连续短语匹配）；原文与归一字流存在 SQLite，用于复核、定位、出片段。`near`（差一字）枚举删字和左右切分构造候选，**先复核再封顶**。详见 `ALGORITHM.md`（待搬入）。
+实现 `api/` 规范 0.3.1。倒排在 Manticore（单字＋相邻双字 token，带位置），原文与归一字流在 SQLite；判定语义一律调用 `api` 的参考实现，所以在同一语料上与朴素参考引擎逐字节相同（`tests/test_engine.py` 对拍）。
 
 ```
-ALGORITHM.md             算法说明
-build/                   从 book-text 快照建 SQLite 原文库和 Manticore 索引；稳定书号映射只追加
-service/                 HTTP 服务，实现 api/ 的 /v1/search、/v1/fetch、/v1/list、/v1/capabilities
-sync/                    增量同步：按变更书重切段、写 RT、提交版本水位（尚未实现）
-deploy/                  systemd 单元、限内存配置、安装与轮换脚本
-tests/                   单测（小样本书，不依赖全量语料）
+guji_manticore/
+  tokens.py     归一字流 → ASCII token；plain 的短语式、near 的候选式
+  store.py      SQLite 段库（段、书号映射、章表）
+  build.py      建库：book-text → 段库 → indexer 建普通索引 → ATTACH 到 RT 表
+  searchd.py    起停 searchd；/sql 客户端（带 warning/error 一律抛错，不把截断结果当完整）
+  engine.py     search / fetch / list / capabilities
+  server.py     HTTP 服务（限并发、排队满回 busy）
+  supervise.py  searchd 与 HTTP 服务一起跑，给 systemd 用
+deploy/         systemd 单元模板（限内存）
+tests/          样例语料上与参考引擎对拍、benchmark 达 L3（需 MANTICORE_BIN）
 ```
 
-来源：ai-team `team/网站/全文搜索/low-memory-search/` 的试运行包（`pilot/`、`bench/`、`manticore.conf.in`、`ALGORITHM.md`），以及网站仓 `fulltext/common.py`（切段与归一）。搬入时改接口：`fuzzy` 改名 `plain`，加稳定 id、`quote`、`versions`、游标。
+## 算法
+- **plain**：多字查询是 grams 字段上的短语（相邻双字 token 连续出现 ⇔ 归一字流连续子串），单字查 chars 字段；按书 `GROUP BY` 计数，结果精确，不需复核。
+- **exact**：plain 召回后逐段在原字流上复核。
+- **near**：枚举删字与左右切分构造候选（超集），按 id 游标每批 4096 段取候选，逐段用参考实现的 `near_regex` 复核。**先复核、再分页**；超过时间预算（默认 4 秒）或候选超过 40 万段回 `timeout`，不返回不完整结果。
+- 书号按书 id 排序分配，段号按书、章、段序号连续分配；fetch 的上一段、下一段直接取相邻段号。
+- 10 月实验的详细说明与数字见 [ALGORITHM-20261021.md](ALGORITHM-20261021.md)（那时的接口与本仓不同，算法相同）。
 
-已知数据（2026-11-25，i5-7400 四核、固态盘、WSL2）：功能全过；「學而習之」近似冷查询 4.1–4.7 秒，超 4 秒预算；限 1 GiB 可运行，2 GB 稳，768 MiB 太紧；必须固态盘。
+## 建库与运行
+
+```bash
+# Manticore 29.9.0（与 10 月、11 月实测同版本）
+curl -LO https://repo.manticoresearch.com/repository/manticoresearch_noble/dists/jammy/main/binary-amd64/manticore_29.9.0-26091108-58e88d5ab_amd64.deb
+echo '2d783d6f955cc6aca16f225c10da527e5bbd3e14fd29c439b04953657c43a12d  manticore_29.9.0-26091108-58e88d5ab_amd64.deb' | sha256sum -c
+dpkg-deb -x manticore_*.deb /opt/manticore
+pip install -e api -e engines/manticore
+python -m guji_manticore.build all --text-root BOOK_TEXT --commit <book-text 提交> --data DATA --bin /opt/manticore/usr/bin
+python -m guji_manticore.supervise --data DATA --bin /opt/manticore/usr/bin --port 19309
+```
+
+`DATA` 里是 `store.sqlite`（全库约 5.5 GB）、`plain/`（普通索引，attach 后可删）、`rt/`（RT 表约 6.6 GB）、`state/binlog`、`log/`。
+
+跑分：`python -m guji_bench --url http://127.0.0.1:19309`，结果见 `benchmark/reports/`。
+
+## 尚未做
+- **增量同步**：按变更书重切段、写 RT、提交版本水位。现在换语料快照就整库重建（约 40 分钟）。段号按书连续分配，增量时新段只追加、不重排。
+- 只索引 `default` 版本；别的版本回 `unsupported`。

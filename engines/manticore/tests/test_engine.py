@@ -1,0 +1,87 @@
+"""在样例语料上：Manticore 引擎的每个响应必须与朴素参考引擎逐字节相同（除 versions.engine），并跑通 benchmark 达 L3。"""
+import json
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from conftest import FIXTURE, ROOT
+
+sys.path.insert(0, str(ROOT / 'api/reference'))
+from guji_search_ref.naive import NaiveIndex  # noqa: E402
+
+QUERIES = ['學而時習之', '学而时习之', '學而習之', '學而時學之', '不亦', '之', '學', '三人行必有我師', 'xyz', '温故而知新']
+
+
+def strip(body):
+    body = json.loads(json.dumps(body))
+    if 'versions' in body:
+        body['versions'].pop('engine', None)
+    return body
+
+
+@pytest.fixture(scope='module')
+def naive():
+    corpus = {b: {'default': eds['default']} for b, eds in FIXTURE.items()}
+    return NaiveIndex(corpus, snapshot='book-text@fixture')
+
+
+@pytest.mark.parametrize('q', QUERIES)
+@pytest.mark.parametrize('mode', ['plain', 'exact', 'near'])
+@pytest.mark.parametrize('group', ['book', 'none'])
+def test_same_as_reference(service, naive, q, mode, group):
+    _, eng, _ = service
+    for params in ({'q': q, 'mode': mode, 'group': group, 'limit': 2},
+                   {'q': q, 'mode': mode, 'group': group, 'limit': 50, 'per_book': 20}):
+        a = eng.handle('/v1/search', params)
+        b = naive.handle('/v1/search', params)
+        assert a[0] == b[0] and strip(a[1]) == strip(b[1])
+        cur = a[1].get('next_cursor')
+        if cur:
+            a = eng.handle('/v1/search', {**params, 'cursor': cur})
+            b = naive.handle('/v1/search', {**params, 'cursor': cur})
+            assert strip(a[1]) == strip(b[1])
+
+
+def test_fetch_list_same(service, naive):
+    _, eng, _ = service
+    for path, p in [('/v1/fetch', {'id': 'guji:d59df01avcw0.default:001.1@學而時習之[1]', 'context': 2}),
+                    ('/v1/fetch', {'id': 'guji:d59df01bxyz1.default:002.0'}),
+                    ('/v1/fetch', {'id': 'guji:d59df01avcw0.default:009.0'}),
+                    ('/v1/list', {'book': 'd59df01avcw0'}),
+                    ('/v1/search', {'q': '學而時習之', 'books': 'd59df01avcw0,zzzzzzzzzzzz'}),
+                    ('/v1/search', {'q': '，'})]:
+        a, b = eng.handle(path, p), naive.handle(path, p)
+        assert a[0] == b[0] and strip(a[1]) == strip(b[1]), (path, p)
+
+
+def test_benchmark_l3(service, tmp_path):
+    tmp, _, url = service
+    ds = tmp_path / 'dataset'
+    shutil.copytree(ROOT / 'dataset/suites', ds / 'suites', ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv'))
+    groups = [dict(id='G1', name='简繁', mode='plain', queries=['学而时习之', '學而時習之'], basis='t', status='ok',
+                   expect='same')]
+    (ds / 'suites/S2-variants/groups.jsonl').write_text(''.join(json.dumps(x, ensure_ascii=False) + '\n' for x in groups))
+    subprocess.run([sys.executable, str(ROOT / 'dataset/tools/gen_truth.py'), '--text-root', str(tmp / 'book-text'),
+                    '--commit', 'fixture0', '--jobs', '1', '--dataset', str(ds)], check=True, capture_output=True)
+    r = subprocess.run([sys.executable, '-m', 'guji_bench', '--url', url, '--dataset', str(ds),
+                        '--out', str(tmp_path / 'r.json')], capture_output=True, text=True,
+                       cwd=ROOT / 'benchmark')
+    rep = json.loads((tmp_path / 'r.json').read_text())
+    bad = {k: [x for x in v.get('rows', []) if not x['ok']][:3] for k, v in rep['suites'].items() if not v['ok']}
+    assert bad == {} and rep['level'] == 'L3', r.stderr[-2000:]
+
+
+def test_reader_url(service):
+    tmp, eng, _ = service
+    from guji_manticore.engine import Engine
+    e2 = Engine(tmp / 'data/store.sqlite', eng.endpoint, site_url='https://www.openguji.com/')
+    b = e2.search({'q': '學而時習之', 'books': 'd59df01avcw0'})
+    h = b['groups'][0]['hits'][0]
+    # 章文本「# 學而第一\n\n子曰：「學而時習之…」：段从第 9 码点起，命中在段内 4–9
+    md = next(iter(FIXTURE['d59df01avcw0']['default'].values()))
+    a = md.index('學而時習之')
+    assert h['url'] == f'https://www.openguji.com/read/d59df01avcw0/001?ft=001%3A{a}-{a + 5}&ftq=%E5%AD%B8%E8%80%8C%E6%99%82%E7%BF%92%E4%B9%8B'
+    f = e2.fetch({'id': h['matches'][0]['ref']})
+    assert f['url'] == h['url']

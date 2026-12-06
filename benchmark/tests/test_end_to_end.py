@@ -1,0 +1,87 @@
+"""端到端：在样例语料上生成真值，起朴素参考引擎，跑分应达 L3；再起一个故意出错的引擎，应被判出。"""
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'api/reference'))
+from guji_search_ref.naive import NaiveIndex  # noqa: E402
+from guji_search_ref.serve import start_background  # noqa: E402
+
+from guji_bench.cli import main  # noqa: E402
+
+FIXTURE = json.loads((ROOT / 'api/tests/fixtures/corpus.json').read_text())
+
+
+@pytest.fixture(scope='module')
+def dataset(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp('ds')
+    text = tmp / 'book-text'
+    (text / 'index/texts').mkdir(parents=True)
+    (text / 'index/texts/a.json').write_text(json.dumps({b: {} for b in FIXTURE}))
+    for book, eds in FIXTURE.items():
+        t = book[-3:]
+        for ed, chs in eds.items():
+            d = text / 'Work' / t[0] / t[1] / t[2] / book / ed
+            d.mkdir(parents=True)
+            for ch, md in chs.items():
+                (d / f'{ch}.md').write_text(md)
+    ds = tmp / 'dataset'
+    shutil.copytree(ROOT / 'dataset/suites', ds / 'suites',
+                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv'))
+    groups = [
+        dict(id='G1', name='简繁', mode='plain', queries=['学而时习之', '學而時習之'], basis='t', status='ok', expect='same'),
+        dict(id='G2', name='不同', mode='plain', queries=['學而', '三人'], basis='t', status='ok', expect='differ'),
+    ]
+    (ds / 'suites/S2-variants/groups.jsonl').write_text(''.join(json.dumps(g, ensure_ascii=False) + '\n' for g in groups))
+    subprocess.run([sys.executable, str(ROOT / 'dataset/tools/gen_truth.py'), '--text-root', str(text),
+                    '--commit', 'fixture0', '--jobs', '1', '--dataset', str(ds)], check=True, capture_output=True)
+    return ds
+
+
+def run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S6'):
+    out = tmp_path / 'r.json'
+    code = main(['--url', url, '--dataset', str(ds), '--suites', suites, '--out', str(out)])
+    return code, json.loads(out.read_text())
+
+
+def test_reference_engine_reaches_l3(dataset, tmp_path):
+    srv, url = start_background(NaiveIndex(FIXTURE, snapshot='book-text@fixture'))
+    try:
+        code, rep = run(url, dataset, tmp_path)
+    finally:
+        srv.shutdown()
+    assert rep['schema_failures'] == []
+    bad = {k: [r for r in v.get('rows', []) if not r['ok']][:3] for k, v in rep['suites'].items() if not v['ok']}
+    assert bad == {}
+    assert rep['level'] == 'L3' and rep['corpus_match'] and code == 0
+
+
+class Broken(NaiveIndex):
+    """少数一段、near 退化成 plain、版本写错：每一项都应被判出。"""
+
+    def search(self, params):
+        if params.get('mode') == 'near':
+            params = {**params, 'mode': 'plain'}
+        body = super().search(params)
+        if body['total']['passages'] > 1:
+            body['total']['passages'] -= 1
+        return body
+
+    def versions(self):
+        return {**super().versions(), 'normalizer': 'charmap@00000000'}
+
+
+def test_broken_engine_is_caught(dataset, tmp_path):
+    srv, url = start_background(Broken(FIXTURE, snapshot='book-text@fixture'))
+    try:
+        code, rep = run(url, dataset, tmp_path, suites='S1,S2,S3,S4,S5')
+    finally:
+        srv.shutdown()
+    s = rep['suites']
+    assert not s['S1-plain']['ok'] and not s['S3-near']['ok'] and not s['S5-behavior']['ok']
+    assert rep['level'] is None and code == 1 and not rep['corpus_match']

@@ -1,0 +1,17 @@
+name: benchmark
+on:
+  pull_request:
+    paths: ['benchmark/**', 'api/**', 'dataset/tools/**', '.github/workflows/benchmark.yml']
+  push:
+    branches: [main]
+    paths: ['benchmark/**', 'api/**', 'dataset/tools/**', '.github/workflows/benchmark.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e 'api[test]' -e 'benchmark[test]'
+      - run: python -m pytest -q benchmark

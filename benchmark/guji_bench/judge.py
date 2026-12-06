@@ -1,0 +1,244 @@
+"""各套件的判定。判定写死在这里，引擎不能自报通过。"""
+import collections
+import csv
+import json
+import statistics
+import subprocess
+import time
+from pathlib import Path
+
+
+def jl(p):
+    return [json.loads(x) for x in Path(p).read_text().splitlines() if x.strip()]
+
+
+def tsv(p):
+    with open(p) as f:
+        return list(csv.DictReader(f, delimiter='\t'))
+
+
+def _err(status, body):
+    return f'HTTP {status} ' + json.dumps(body.get('error', body), ensure_ascii=False)[:200]
+
+
+# ---------- 公用：数一次搜索的逐书段数 ----------
+def book_counts(client, q, mode):
+    """按书分组翻完，返回 ({book: hit_count}, total, capped, 错误或 None)。"""
+    counts, total, capped = {}, None, False
+    for status, body in client.walk(q=q, mode=mode, group='book', limit=50, per_book=1):
+        if status != 200:
+            return counts, total, capped, _err(status, body)
+        total = body['total']
+        capped = capped or total['capped'] or any(g.get('group_capped') for g in body['groups'])
+        for g in body['groups']:
+            if g['book_id'] in counts:
+                return counts, total, capped, f'游标翻页重复出现书 {g["book_id"]}'
+            counts[g['book_id']] = g['hit_count']
+    return counts, total, capped, None
+
+
+def passage_ids(client, q, mode):
+    ids, total = [], None
+    for status, body in client.walk(q=q, mode=mode, group='none', limit=50):
+        if status != 200:
+            return ids, total, _err(status, body)
+        total = body['total']
+        ids += [h['id'] for h in body['hits']]
+    return ids, total, None
+
+
+# ---------- S1 / S4：逐书段数完全相等 ----------
+def suite_counts(client, ds, suite, mode, progress=print):
+    qs = jl(ds / 'suites' / suite / 'queries.jsonl')
+    truth = collections.defaultdict(dict)
+    for r in tsv(ds / 'suites' / suite / 'truth.tsv'):
+        truth[r['query_id']][r['book_id']] = int(r['passages'])
+    rows = []
+    for i, q in enumerate(qs, 1):
+        t = time.perf_counter()
+        got, total, capped, err = book_counts(client, q['q'], mode)
+        want = truth.get(q['id'], {})
+        row = {'id': q['id'], 'q': q['q'], 'seconds': round(time.perf_counter() - t, 3),
+               'want_passages': sum(want.values()), 'want_books': len(want)}
+        if err:
+            row.update(ok=False, error=err)
+        elif capped:
+            # 封顶：只查下限不超过真值，且出现的书都对得上
+            over = [b for b, c in got.items() if c > want.get(b, 0)]
+            row.update(ok=not over and total['passages'] <= sum(want.values()), capped=True,
+                       got_passages=total['passages'], over_books=over[:5])
+        else:
+            diff = {b: (want.get(b), got.get(b)) for b in set(want) | set(got) if want.get(b) != got.get(b)}
+            row.update(ok=not diff and total['passages'] == sum(want.values()) and total['books'] == len(want),
+                       got_passages=total['passages'], got_books=total['books'],
+                       diff_books=len(diff), diff_sample=dict(list(diff.items())[:5]))
+        rows.append(row)
+        if i % 25 == 0:
+            progress(f'{suite} {i}/{len(qs)}')
+    capped_n = sum(1 for r in rows if r.get('capped'))
+    return {'suite': suite, 'scored': len(rows), 'passed': sum(r['ok'] for r in rows), 'capped': capped_n,
+            'ok': all(r['ok'] for r in rows), 'rows': rows}
+
+
+# ---------- S3：段集合完全相等 ----------
+def suite_near(client, ds, progress=print):
+    qs = jl(ds / 'suites/S3-near/queries.jsonl')
+    truth = collections.defaultdict(set)
+    for r in tsv(ds / 'suites/S3-near/truth.tsv'):
+        truth[r['query_id']].add(r['passage_id'])
+    rows = []
+    for q in qs:
+        t = time.perf_counter()
+        ids, total, err = passage_ids(client, q['q'], 'near')
+        want = truth[q['id']]
+        row = {'id': q['id'], 'q': q['q'], 'seconds': round(time.perf_counter() - t, 3), 'want': len(want)}
+        if err:
+            row.update(ok=False, error=err)
+        else:
+            got = set(ids)
+            row.update(ok=got == want and len(ids) == len(got) and not total['capped'], got=len(got),
+                       duplicates=len(ids) - len(got), capped=total['capped'],
+                       missing=sorted(want - got)[:5], extra=sorted(got - want)[:5])
+        rows.append(row)
+    return {'suite': 'S3-near', 'scored': len(rows), 'passed': sum(r['ok'] for r in rows),
+            'ok': all(r['ok'] for r in rows), 'rows': rows}
+
+
+# ---------- S2：成组相同 / 不同 ----------
+def suite_groups(client, ds, progress=print):
+    rows = []
+    for g in jl(ds / 'suites/S2-variants/groups.jsonl'):
+        vals, err = [], None
+        for q in g['queries']:
+            status, body, _ = client.search(q=q, mode=g['mode'], limit=1)
+            if status != 200:
+                err = _err(status, body)
+                break
+            vals.append((body['total']['passages'], body['total']['books'], body['total']['capped']))
+        if err:
+            ok = False
+        elif g['expect'] == 'same':
+            ok = len({v[:2] for v in vals}) == 1
+        else:
+            ok = len({v[:2] for v in vals}) > 1
+        rows.append({'id': g['id'], 'name': g['name'], 'expect': g['expect'], 'status': g['status'],
+                     'scored': g['status'] == 'ok', 'ok': ok, 'values': vals, 'error': err})
+    scored = [r for r in rows if r['scored']]
+    return {'suite': 'S2-variants', 'scored': len(scored), 'passed': sum(r['ok'] for r in scored),
+            'ok': all(r['ok'] for r in scored), 'rows': rows}
+
+
+# ---------- S5：接口行为 ----------
+def suite_behavior(client, ds, corpus, schema_failures, progress=print):
+    cases = jl(ds / 'suites/S5-behavior/cases.jsonl')
+    s1 = collections.defaultdict(dict)
+    for r in tsv(ds / 'suites/S1-plain/truth.tsv'):
+        s1[r['query_id']][r['book_id']] = int(r['passages'])
+    rows = []
+    first_ref = None
+    for c in cases:
+        e, p = c['expect'], dict(c['params'])
+        why = []
+        if c['path'] == '*':
+            ok = not schema_failures
+            why = schema_failures[:5]
+            rows.append({'id': c['id'], 'name': c['name'], 'ok': ok, 'why': why})
+            continue
+        if p.get('books') == '$truth.S1.top3_books':
+            want = s1.get('X01') or next(iter(s1.values()))
+            p['books'] = ','.join(sorted(want, key=lambda b: -want[b])[:3])
+        if p.get('id') == '$first_match_ref':
+            if first_ref is None:
+                st, b, _ = client.search(q='學而時習之', limit=1)
+                first_ref = b['groups'][0]['hits'][0]['matches'][0]['ref'] if st == 200 and b.get('groups') else ''
+            p['id'] = first_ref
+        status, body, _ = client.get(c['path'], p)
+        if status != e['status']:
+            why.append(f'状态 {status}，应为 {e["status"]}')
+        if 'error' in e and body.get('error', {}).get('code') != e['error']:
+            why.append(f'错误码 {body.get("error")}，应为 {e["error"]}')
+        if status == 200:
+            if e.get('query.truncated') is not None and body['query']['truncated'] != e['query.truncated']:
+                why.append('truncated 不对')
+            if 'query.normalized.len' in e and len(body['query']['normalized']) != e['query.normalized.len']:
+                why.append(f'normalized 长 {len(body["query"]["normalized"])}')
+            if 'query.near_active' in e and body['query']['near_active'] != e['query.near_active']:
+                why.append('near_active 不对')
+            if 'diagnostics.has' in e and e['diagnostics.has'] not in [d['code'] for d in body['diagnostics']]:
+                why.append(f'diagnostics 缺 {e["diagnostics.has"]}')
+            if 'same_total_as' in e:
+                st2, b2, _ = client.search(**e['same_total_as'])
+                if st2 != 200 or b2['total'] != body['total']:
+                    why.append('与 plain 总数不同')
+            for k in ('versions.corpus', 'versions.normalizer'):
+                if k in e:
+                    want = corpus['snapshot'] if k.endswith('corpus') else corpus['normalizer']
+                    if body['versions'][k.split('.')[1]] != want:
+                        why.append(f'{k}={body["versions"][k.split(".")[1]]}，语料是 {want}')
+            if 'cursor_walk' in e:
+                if e['cursor_walk'] == 'passages':
+                    ids, total, err = passage_ids(client, p['q'], p.get('mode', 'plain'))
+                    if err or len(ids) != len(set(ids)) or (not total['capped'] and len(ids) != total['passages']):
+                        why.append(f'平铺翻页得 {len(ids)}（去重 {len(set(ids))}），总数 {total and total["passages"]}')
+                else:
+                    counts, total, capped, err = book_counts(client, p['q'], p.get('mode', 'plain'))
+                    if err or (not capped and len(counts) != total['books']):
+                        why.append(f'按书翻页得 {len(counts)} 本，总数 {total and total["books"]}；{err or ""}')
+            if e.get('groups.book_ids_subset_of_param'):
+                allowed = set(p['books'].split(','))
+                got = {g['book_id'] for g in body.get('groups', [])}
+                if not got <= allowed or not got:
+                    why.append(f'出了限定外的书或没有结果：{sorted(got - allowed)[:3]}')
+            if e.get('monotone_modes'):
+                tot = {}
+                for m in ('exact', 'plain', 'near'):
+                    st3, b3, _ = client.search(q=p['q'], mode=m, limit=1)
+                    tot[m] = b3['total']['passages'] if st3 == 200 else None
+                if None in tot.values() or not tot['exact'] <= tot['plain'] <= tot['near']:
+                    why.append(f'各模式总数 {tot}')
+            if e.get('match.text_equals_quote'):
+                m = body.get('match')
+                quote = p['id'].split('@', 1)[1].rsplit('[', 1)[0] if '@' in p['id'] else None
+                if not m or not quote:
+                    why.append('没有 match')
+                else:
+                    seg = body['text'][m['start']:m['end']]
+                    if quote[0] not in seg or quote[-1] not in seg:
+                        why.append(f'match 处原文「{seg}」与引文「{quote}」对不上')
+        rows.append({'id': c['id'], 'name': c['name'], 'ok': not why, 'why': why})
+    return {'suite': 'S5-behavior', 'scored': len(rows), 'passed': sum(r['ok'] for r in rows),
+            'ok': all(r['ok'] for r in rows), 'rows': rows}
+
+
+# ---------- S6：性能 ----------
+def _pct(xs, p):
+    xs = sorted(xs)
+    return round(xs[min(len(xs) - 1, int(len(xs) * p))], 1) if xs else None
+
+
+def suite_perf(client, ds, cold_cmd=None, progress=print):
+    plan = json.loads((ds / 'suites/S6-perf/plan.json').read_text())
+    q1 = {q['id']: q for q in jl(ds / 'suites/S1-plain/queries.jsonl')}
+    q3 = {q['id']: q for q in jl(ds / 'suites/S3-near/queries.jsonl')}
+    out = {'suite': 'S6-perf', 'budget_ms': plan['budget_ms'], 'cold_cache_dropped': bool(cold_cmd)}
+    cold = []
+    for mode, ids in plan['cold'].items():
+        for qid in ids:
+            q = (q3 if mode == 'near' else q1)[qid]
+            if cold_cmd:
+                subprocess.run(cold_cmd, shell=True, check=True)
+            status, body, ms = client.search(q=q['q'], mode=mode, limit=10)
+            cold.append({'id': qid, 'q': q['q'], 'mode': mode, 'status': status, 'ms': round(ms, 1),
+                         'over_budget': ms > plan['budget_ms'][mode] or status != 200})
+    out['cold'] = cold
+    warm = []
+    for q in q1.values():
+        status, body, ms = client.search(q=q['q'], limit=10)
+        warm.append(ms if status == 200 else float('inf'))
+    errors = sum(1 for x in warm if x == float('inf'))
+    ok_ms = [x for x in warm if x != float('inf')]
+    out['warm'] = {'n': len(warm), 'errors': errors, 'p50_ms': _pct(ok_ms, .5), 'p95_ms': _pct(ok_ms, .95),
+                   'max_ms': round(max(ok_ms), 1) if ok_ms else None,
+                   'mean_ms': round(statistics.mean(ok_ms), 1) if ok_ms else None}
+    out['ok'] = not errors and not any(c['over_budget'] for c in cold)
+    return out

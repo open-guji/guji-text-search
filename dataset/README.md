@@ -1,23 +1,39 @@
 # dataset：评测数据
 
-只放**数据和生成数据的程序**，不放跑分程序（在 `benchmark/`）。
+只放**数据和生成数据的程序**，不放跑分程序（在 `benchmark/`）。判定语义全部来自 `api/` 的参考实现，不碰任何引擎。
 
 ```
-corpus/
-  corpus.json            语料快照：book-text 的 commit、书目清单、段数字数、所用归一表版本
-  build_passages.py      从 book-text 快照切段，出 passages.jsonl（不入库，太大）；切段规则照 api/spec.md
+corpus/corpus.json       语料快照：book-text 提交、书数、章数、段数、字数、归一表版本
 suites/
-  S1-plain/              queries.jsonl + truth.tsv（逐书命中段数）
-  S2-variants/           groups.jsonl（繁简、异体成组查询，每组写依据和状态 ok/待定）
-  S3-near/               queries.jsonl + truth.tsv（段 id 集合）
-  S4-exact/              queries.jsonl + truth.tsv
-  S5-behavior/           接口行为用例：封顶、超时报错、截断、游标、版本回显
-  S6-perf/               冷/热查询清单、限内存档位
-  S7-source/             找原典：queries.jsonl + qrels.tsv（BEIR/TREC 格式），最后做
+  S1-plain/              queries.jsonl（257 条）＋ truth.tsv（query_id、book_id、passages：逐书命中段数）
+  S2-variants/           groups.jsonl（30 组：expect=same 21 组繁简、异体、跨标点；expect=differ 9 组不该合并的字；status=待定 的不计分）＋ counts.tsv（参考）
+  S3-near/               queries.jsonl（12 条差一字）＋ truth.tsv（query_id、passage_id：完整段集合）
+  S4-exact/              queries.jsonl（10 条）＋ truth.tsv（同 S1 格式）
+  S5-behavior/           cases.jsonl：接口行为用例（报错、截断、游标、版本回显、Schema）
+  S6-perf/               plan.json：冷/热查询清单、时间预算、限内存档位
+  S7-source/             找原典（排序），尚未开始
 tools/
-  gen_truth.py           全库穷举扫描生成 S1/S3/S4 真值（只用 api/reference，不碰任何引擎）
+  import_legacy.py       把 legacy/ 里 10 月的材料转成上面的查询文件（已跑过）
+  gen_truth.py           全库穷举扫描，生成 S1/S3/S4 真值、S2 计数和 corpus.json
+  compare_legacy.py      新真值与 10 月旧真值对拍
+legacy/                  原样保留的 10 月材料与旧真值（只供对拍）
 ```
 
-- 版本：按语料快照和日期打标签，如 `dataset-2026.12`。真值只对 `corpus.json` 写明的快照有效。
-- 现有材料可直接转入：244 条冻结查询、252 条逐书真值、35 组繁简异体、12 条 near、10 条 exact（来自 ai-team `team/网站/全文搜索/low-memory-search/`）。
+## 重生真值
+
+```bash
+# 取语料（只要 index/texts 与各书 default/*.md，约 2.5 GB）
+git init book-text && cd book-text
+git remote add origin https://github.com/open-guji/book-text
+git sparse-checkout set --no-cone '/index/texts/' '/Work/*/*/*/*/default/*.md' '/Book/*/*/*/*/default/*.md'
+git fetch --depth 1 --filter=blob:none origin c76c233eda8aa3bd46a6689e6e0f17cfe461848f && git checkout FETCH_HEAD
+cd -
+pip install -e api
+python dataset/tools/gen_truth.py --text-root book-text --commit c76c233eda8aa3bd46a6689e6e0f17cfe461848f
+python dataset/tools/compare_legacy.py
+```
+
+## 口径
+- 真值只对 `corpus/corpus.json` 写明的快照和归一表有效。换快照或改归一表，打新标签 `dataset-<年>.<月>`。
+- S1、S3、S4 的真值与被测引擎共用同一张归一表，只能证明召回与复核没错，**不能证明归一表本身对**；归一表对不对靠 S2 成组用例单独审。
 - 许可：查询与真值只含短句和 id，拟用 CC BY-SA 4.0（与网站一致）；语料本身不入库。

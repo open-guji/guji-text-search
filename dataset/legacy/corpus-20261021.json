@@ -1,0 +1,10 @@
+{
+  "commit": "c76c233eda8aa3bd46a6689e6e0f17cfe461848f",
+  "books": 8788,
+  "chapters": 117222,
+  "passages": 1851059,
+  "searchable_characters": 778256522,
+  "default_md_bytes": 2568350472,
+  "seconds": 110.52456951141357,
+  "charmap_sha256": "61ed28e2cde6be9460cfd31154f3da3454d8c05a7e77e0ebc3a80efb41f84f76"
+}

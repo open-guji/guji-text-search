@@ -1,0 +1,14 @@
+{
+  "snapshot": "book-text@c76c233",
+  "commit": "c76c233eda8aa3bd46a6689e6e0f17cfe461848f",
+  "edition": "default",
+  "normalizer": "charmap@61ed28e2",
+  "spec": "0.3.1",
+  "chapters": 117222,
+  "passages": 1851059,
+  "searchable_characters": 778256522,
+  "default_md_bytes": 2568350472,
+  "books": 8788,
+  "book_list": "index/texts/*.json 的全部键，有 default 目录的才算",
+  "seconds": 203
+}

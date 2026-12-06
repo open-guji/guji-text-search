@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 _RE = re.compile(
-    r'^guji:(?P<book>[0-9a-z]{12})\.(?P<edition>[A-Za-z0-9_-]{1,32})'
+    r'^guji:(?P<book>[0-9a-z]{8,16})\.(?P<edition>[A-Za-z0-9_-]{1,32})'
     r'(?::(?P<chapter>[A-Za-z0-9_-]{1,64})(?:\.(?P<seq>0|[1-9][0-9]{0,6}))?)?'
     r'(?:@(?P<quote>[^\[\]]{1,256})\[(?P<occ>[1-9][0-9]{0,5})\])?$')
 

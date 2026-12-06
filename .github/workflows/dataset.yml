@@ -1,0 +1,19 @@
+name: dataset
+on:
+  pull_request:
+    paths: ['dataset/**', 'api/reference/**', 'api/normalization/**', '.github/workflows/dataset.yml']
+  push:
+    branches: [main]
+    paths: ['dataset/**', 'api/reference/**', 'api/normalization/**', '.github/workflows/dataset.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e 'api[test]'
+      - run: python -m pytest -q dataset/tests
+      - name: 查询文件与 legacy 来源一致
+        run: python dataset/tools/import_legacy.py && git diff --exit-code dataset/suites

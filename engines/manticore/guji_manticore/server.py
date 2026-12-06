@@ -3,9 +3,13 @@
     python -m guji_manticore.server --data DATA [--port 19309] [--searchd http://127.0.0.1:19308] [--concurrency 2]
 
 并发受限：同时最多 concurrency 个查询，排队超过 queue 个直接回 busy（503），护住小内存机器。
+令牌：环境变量 GUJI_SEARCH_TOKEN 有值时，/v1/* 要带请求头 X-FT-Token（或 Authorization: Bearer）且一致，否则一律 404，
+不暴露服务在不在；/healthz 不要令牌。服务对公网开端口时必须配。
 """
 import argparse
+import hmac
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,7 +18,7 @@ from urllib.parse import parse_qsl, urlsplit
 from .engine import Engine
 
 
-def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False):
+def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None):
     slots = threading.BoundedSemaphore(concurrency)
     waiting = [0]
     lock = threading.Lock()
@@ -30,9 +34,20 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
             self.end_headers()
             self.wfile.write(data)
 
+        def _authorized(self):
+            if not token:
+                return True
+            got = self.headers.get('X-FT-Token') or ''
+            auth = self.headers.get('Authorization') or ''
+            if not got and auth.startswith('Bearer '):
+                got = auth[7:]
+            return hmac.compare_digest(got.encode(), token.encode())
+
         def _run(self, path, params):
             if path == '/healthz':
                 return self._send(200, {'ok': True, 'versions': engine.versions()})
+            if not self._authorized():
+                return self._send(404, {'error': {'code': 'not_found', 'message': '没有这个地址'}})
             with lock:
                 if waiting[0] >= queue:
                     return self._send(503, {'error': {'code': 'busy', 'message': '排队已满，请稍后再试'}})
@@ -77,7 +92,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     eng = Engine(a.data / 'store.sqlite', a.searchd, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
-    srv = make_server(eng, a.host, a.port, a.concurrency, a.queue)
+    srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None)
     print(f'listening http://{a.host}:{a.port}', flush=True)
     srv.serve_forever()
 

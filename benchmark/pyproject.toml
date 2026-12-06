@@ -1,6 +1,6 @@
 [project]
 name = "guji-bench"
-version = "0.1.0"
+version = "0.1.1"
 description = "古籍全文搜索接口跑分程序：对任意实现了 api/ 的网址跑 dataset/ 套件"
 requires-python = ">=3.10"
 license = "Apache-2.0"

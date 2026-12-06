@@ -19,10 +19,11 @@ import time
 from multiprocessing import Pool
 from pathlib import Path
 
-D = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(D.parent / 'api' / 'reference'))
+HERE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(HERE.parent / 'api' / 'reference'))
 import guji_search_ref as g  # noqa: E402
 
+D = HERE
 SUITES = D / 'suites'
 
 
@@ -88,7 +89,10 @@ def main():
     ap.add_argument('--text-root', required=True, type=Path)
     ap.add_argument('--commit', required=True)
     ap.add_argument('--jobs', type=int, default=4)
+    ap.add_argument('--dataset', type=Path, default=HERE, help='数据目录（默认本仓 dataset/；测试时指向临时目录）')
     a = ap.parse_args()
+    global D, SUITES
+    D, SUITES = a.dataset, a.dataset / 'suites'
 
     s1 = load_jsonl(SUITES / 'S1-plain/queries.jsonl')
     s4 = load_jsonl(SUITES / 'S4-exact/queries.jsonl')

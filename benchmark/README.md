@@ -1,17 +1,24 @@
 # benchmark：跑分
 
-对**任意一个实现了 `api/` 的网址**跑 `dataset/` 的套件，出报告。不 import 任何引擎代码。
+对**任意一个实现了 `api/` 的网址**跑 `dataset/` 的套件，出报告。只走 HTTP，不 import 任何引擎代码；判定写死在这里，引擎不能自报通过。
 
-```
-runner/
-  run.py                 python runner/run.py --url http://127.0.0.1:19309 --dataset ../dataset --suites S1,S2,S3,S4,S5
-  suites/                每个套件的判定逻辑（S1/S3/S4 完全相等，S2 成组相同，S5 逐条，S6 计时，S7 MRR@10、R@1）
-  machine.py             采集机器配置（CPU、内存、盘型、cgroup 限额）写进报告
-reports/
-  <引擎>-<日期>.json      原始结果，含 versions（spec、engine、corpus、normalizer、dataset）和机器配置
-  README.md              历次报告一览
+```bash
+pip install -e api -e benchmark
+python -m guji_bench --url http://127.0.0.1:19309 --suites S1,S2,S3,S4,S5,S6 \
+    --cold-cmd 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches' \
+    --engine-host 'i5-7400 4 核 / 16 GB / NVMe' --out benchmark/reports/manticore-2026-12-06.json
 ```
 
-- 判定写死在这里，引擎不能自报「通过」。
-- 一致性等级 L0–L3 由跑分结果算出来写进报告。
-- 性能数字必须附机器配置；没有就不算数。
+| 套件 | 判定 |
+|---|---|
+| S1 plain、S4 exact | 按书分组翻完全部游标，逐书段数与真值**完全相等**；`capped=true` 时只查不超过真值 |
+| S2 繁简异体 | `expect=same` 组内总数全同，`expect=differ` 组内不全同；`status=待定` 只报不计分 |
+| S3 near | 平铺翻完，段标识集合与真值**完全相等**、无重复、未封顶 |
+| S5 行为 | 逐条：报错码、截断、near 短查询、版本回显、游标不重不漏、`books` 限定、exact ≤ plain ≤ near、引文取回；并且本次运行中**每个响应都符合 `api/schema`** |
+| S6 性能 | 冷查询逐条计时（`--cold-cmd` 清缓存），对照 `plan.json` 的预算；S1 全部查询热跑 P50/P95/最大 |
+
+一致性等级：S1＋S2 过为 L0，再加 S4 为 L1，再加 S3 为 L2，再加 S5 为 L3。只跑部分套件不评等级。
+
+报告是 JSON（见 `reports/`），含 `versions`（引擎回显）、`dataset`、`corpus_match`（两者语料与归一表是否一致，不一致的分数没有意义）、跑分机器配置 `machine`、引擎机器配置 `engine_host`、每条查询的结果。
+
+自测：`pytest benchmark`（在样例语料上生成真值、起朴素参考引擎应达 L3；起一个故意出错的引擎应被判出）。

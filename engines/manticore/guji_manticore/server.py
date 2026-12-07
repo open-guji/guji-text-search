@@ -1,10 +1,9 @@
-"""HTTP 服务：/v1/search、/v1/fetch、/v1/list、/v1/capabilities，另有 /healthz。
+"""HTTP 服务：/v1/search、/v1/fetch、/v1/list、/v1/capabilities，另有 /healthz（无令牌，只回 ok 与版本）与 /v1/health（要令牌，详细自检与近 5 分钟指标；另可配 GUJI_MONITOR_TOKEN，它只能读 /v1/health）。
 
     python -m guji_manticore.server --data DATA [--port 19309] [--searchd http://127.0.0.1:19308] [--concurrency 2]
 
 并发受限：同时最多 concurrency 个查询，排队超过 queue 个直接回 busy（503），护住小内存机器。
-请求日志：make_server(log=...) 给了就每个 /v1/* 请求记一行 JSON（见 _log_line）：只记摘要，**不记查询词本身**（只记长度），
-慢查询（>= SLOW_MS）带 slow=true，journald 里 grep 即可。healthz 不记。
+请求日志：make_server(log=...) 给了就每个 /v1/search|fetch|list 请求记一行 JSON 摘要（_log_line）：不记查询词（只记长度）、不记客户端地址，慢于 SLOW_MS 带 slow=true。
 令牌：环境变量 GUJI_SEARCH_TOKEN 有值时，/v1/* 要带请求头 X-FT-Token（或 Authorization: Bearer）且一致，否则一律 404，
 不暴露服务在不在；/healthz 不要令牌。服务对公网开端口时必须配。
 """
@@ -19,15 +18,16 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from .engine import Engine
+from .metrics import Metrics, host_stats
 
 
 SLOW_MS = 2000
 
 
-def _log_line(path, params, status, body, ms, queued_ms):
-    """一行摘要，供 journald／日志聚合；不含查询词、不含客户端地址（令牌后面是边缘函数，地址没意义）。"""
+def _log_line(path, params, status, body, ms):
+    """一行摘要，供 journald／日志聚合；不含查询词和客户端地址。"""
     rec = {'ts': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'kind': 'ft_req', 'path': path,
-           'status': status, 'ms': ms, 'wait_ms': queued_ms}
+           'status': status, 'ms': ms}
     if path == '/v1/search':
         q = params.get('q') or ''
         rec['mode'] = params.get('mode') or 'plain'
@@ -45,10 +45,20 @@ def _log_line(path, params, status, body, ms, queued_ms):
     return json.dumps(rec, ensure_ascii=False, separators=(',', ':'))
 
 
-def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, log=None):
+def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, monitor_token=None,
+                log=None):
     slots = threading.BoundedSemaphore(concurrency)
+    metrics = Metrics()
+    data_dir = Path(engine.store.path).parent
     waiting = [0]
     lock = threading.Lock()
+
+    def _emit(path, params, status, body, ms):
+        if log:
+            try:
+                log(_log_line(path, params, status, body, ms))
+            except Exception:  # 日志失败绝不影响请求
+                pass
 
     class H(BaseHTTPRequestHandler):
         def _send(self, status, body):
@@ -61,39 +71,55 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
             self.end_headers()
             self.wfile.write(data)
 
-        def _authorized(self):
-            if not token:
-                return True
+        def _given(self):
             got = self.headers.get('X-FT-Token') or ''
             auth = self.headers.get('Authorization') or ''
             if not got and auth.startswith('Bearer '):
                 got = auth[7:]
-            return hmac.compare_digest(got.encode(), token.encode())
+            return got.encode()
+
+        def _authorized(self, path=''):
+            if not token:
+                return True
+            got = self._given()
+            if hmac.compare_digest(got, token.encode()):
+                return True
+            # 监控令牌只认 /v1/health：泄露了也搜不了正文
+            return bool(monitor_token) and path == '/v1/health' and hmac.compare_digest(got, monitor_token.encode())
 
         def _run(self, path, params):
             if path == '/healthz':
                 return self._send(200, {'ok': True, 'versions': engine.versions()})
-            if not self._authorized():
+            if not self._authorized(path):
                 return self._send(404, {'error': {'code': 'not_found', 'message': '没有这个地址'}})
+            if path == '/v1/health':
+                return self._send(*self._health())
+            t0 = time.monotonic()
             with lock:
                 if waiting[0] >= queue:
+                    metrics.record(path, 503, 0, 'busy')
+                    _emit(path, params, 503, {'error': {'code': 'busy'}}, 0)
                     return self._send(503, {'error': {'code': 'busy', 'message': '排队已满，请稍后再试'}})
                 waiting[0] += 1
-            t0 = time.monotonic()
             try:
                 with slots:
-                    t1 = time.monotonic()
                     status, body = engine.handle(path, params)
-                    t2 = time.monotonic()
-                    self._send(status, body)
-                if log:
-                    try:
-                        log(_log_line(path, params, status, body, int((t2 - t1) * 1000), int((t1 - t0) * 1000)))
-                    except Exception:  # 日志失败绝不影响请求
-                        pass
+                ms = int((time.monotonic() - t0) * 1000)
+                metrics.record(path, status, ms, body.get('error', {}).get('code') if status != 200 else None)
+                _emit(path, params, status, body, ms)
+                self._send(status, body)
             finally:
                 with lock:
                     waiting[0] -= 1
+
+        def _health(self):
+            """详细自检（要令牌）：searchd、索引完整性、排队、近 5 分钟请求与延迟、主机资源。ok = searchd 通且索引完整。"""
+            h = engine.health()
+            with lock:
+                w = waiting[0]
+            queue_info = {'waiting': w, 'queue_max': queue, 'concurrency': concurrency}
+            return 200, {'ok': h['searchd'] == 'ok' and h['index_complete'], 'versions': engine.versions(),
+                         'index': h, 'queue': queue_info, 'requests': metrics.snapshot(), 'host': host_stats(data_dir)}
 
         def do_GET(self):
             u = urlsplit(self.path)
@@ -129,6 +155,7 @@ def main(argv=None):
     eng = Engine(a.data / 'store.sqlite', a.searchd, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
     srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
+                      monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None,
                       log=lambda line: print(line, flush=True))
     print(f'listening http://{a.host}:{a.port}', flush=True)
     srv.serve_forever()

@@ -58,11 +58,19 @@ sed -e 's#@PYTHON@#/opt/guji-text-search/venv/bin/python#' -e 's#@DATA@#/var/lib
     -e 's#@BIN@#/opt/guji-text-search/manticore/usr/bin#' -e 's#@HOST@#0.0.0.0#' -e 's#@PORT@#8765#' \
     /opt/guji-text-search/engines/manticore/deploy/guji-text-search.service.in | sudo tee /etc/systemd/system/guji-text-search.service >/dev/null
 sudo systemctl daemon-reload && sudo systemctl enable --now guji-text-search
-curl -s localhost:8765/healthz                                     # 应回 ok 和 versions
+curl -s localhost:8765/healthz                                     # 应回 ok 和 versions（无令牌，只说进程活着）
+curl -s -H "X-FT-Token: $GUJI_SEARCH_TOKEN" localhost:8765/v1/health | python3 -m json.tool   # 详细自检，见下
 curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8765/v1/search?q=%E5%AD%B8'   # 不带令牌应是 404
 ```
 
 端口 8765 要在轻量服务器防火墙放行（只给 EdgeOne 回源用；能限源 IP 段就限）。
+
+### 监控用的 /v1/health（0.1.2 起，要令牌）
+
+回 JSON：`ok`（searchd 通且索引文档数与段库一致才为 true）、`index`（searchd 状态、`passages_indexed` 对 `passages_store`、`searchd_ms`）、
+`queue`（当前排队数、上限、并发）、`requests`（近 5 分钟按 search／fetch／list 的请求数、状态码分布如 `504:timeout`／`503:busy`、p50／p95／max 毫秒；只在内存里，不含查询内容）、
+`host`（磁盘剩余、内存可用、1 分钟负载）。供网站监控（open-guji-monitor）与运维排障；`/healthz` 仍不要令牌、只说进程活着。
+建议告警线：`ok=false`；`host.mem_available_mb` < 300；`host.disk_free_mb` < 2048；`requests` 里 `503:busy` 或 `504:timeout` 占比 > 5%。
 
 ## 4. 在机上复测性能（2 GB 限额下）
 

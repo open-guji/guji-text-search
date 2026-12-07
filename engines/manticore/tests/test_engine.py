@@ -112,3 +112,10 @@ def test_token_required_when_configured(service):
         assert get(q, {'Authorization': 'Bearer s3cret'}) == 200
     finally:
         srv.shutdown()
+
+
+def test_health_selfcheck(service):
+    _, eng, _ = service
+    h = eng.health()
+    assert h['searchd'] == 'ok' and h['index_complete'] is True
+    assert h['passages_indexed'] == h['passages_store'] > 0

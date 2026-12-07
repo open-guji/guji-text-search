@@ -5,8 +5,14 @@
 - exact：plain 召回后，逐段在原字流上复核。
 - near：near_expression 候选（超集）分批取，逐段用 near_regex 复核。先复核、再分页，绝不先截候选。
 复核超过时间预算或候选超过上限时报 timeout，不返回不完整结果。
+exact／near 的复核在后台线程里做：超了预算先回 timeout，后台继续算完（最多 finish_s 秒）并缓存，
+读者（或网站代理的自动重试）再查同一句就直接拿到结果。
 """
+import threading
 import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from urllib.parse import quote
 
 import guji_search_ref as g
@@ -19,6 +25,7 @@ from .store import Store
 
 SPEC = '0.3.1'
 BATCH = 4096
+VERIFIED_CACHE = 128   # 复核结果缓存条数（只存 [(id, book_no)]，按最近使用淘汰；索引换了要重启服务）
 
 
 class Unavailable(RuntimeError):
@@ -31,7 +38,7 @@ class Timeout(RuntimeError):
 
 class Engine:
     def __init__(self, store_path, endpoint='http://127.0.0.1:19308', table='corpus_rt', budget_s=4.0,
-                 max_candidates=400_000, manticore_version='', site_url=None):
+                 max_candidates=400_000, manticore_version='', site_url=None, finish_s=60.0, workers=2):
         self.store = Store(store_path)
         if self.store.meta.get('normalizer') != g.charmap_version():
             raise RuntimeError(f'段库归一表 {self.store.meta.get("normalizer")} 与参考实现 {g.charmap_version()} 不一致，须重建')
@@ -39,6 +46,11 @@ class Engine:
         self.budget_s = budget_s
         self.site_url = site_url.rstrip('/') if site_url else None
         self.max_candidates = max_candidates
+        self.finish_s = max(finish_s, budget_s)
+        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='verify')
+        self._vlock = threading.Lock()
+        self._vdone = OrderedDict()   # key -> [(id, book_no)]
+        self._vrun = {}               # key -> Future
         self.nbooks = len(self.store.book_no)
         self.engine_name = f'manticore{("-" + manticore_version) if manticore_version else ""}+guji-{__version__}'
 
@@ -88,7 +100,37 @@ class Engine:
         return [(r['book'], r['n']) for r in rows]
 
     def _verified(self, query, book_filter):
-        """exact / near：分批取候选、逐段复核，返回按 id 升序的 [(id, book_no)]。"""
+        """exact / near：分批取候选、逐段复核，返回按 id 升序的 [(id, book_no)]。
+
+        复核放后台线程：本次请求最多等 budget_s 秒，超了报 timeout，但后台接着算完（最多 finish_s 秒）并缓存，
+        同一句（同模式、同书限定）再来就直接用；正在算的同一句不重复算，等同一个结果。
+        """
+        key = (query.mode, query.norm, query.orig, None if book_filter is None else frozenset(book_filter))
+        with self._vlock:
+            hit = self._vdone.get(key)
+            if hit is not None:
+                self._vdone.move_to_end(key)
+                return hit
+            fut = self._vrun.get(key)
+            if fut is None:
+                fut = self._vrun[key] = self._pool.submit(self._verify_scan, query, book_filter,
+                                                          time.monotonic() + self.finish_s)
+                fut.add_done_callback(lambda f, k=key: self._verify_done(k, f))
+        try:
+            return fut.result(timeout=self.budget_s)
+        except FutureTimeout:
+            raise Timeout('复核超出时间预算，后台仍在算，稍后重试同一查询即可') from None
+
+    def _verify_done(self, key, fut):
+        with self._vlock:
+            self._vrun.pop(key, None)
+            if not fut.cancelled() and fut.exception() is None:
+                self._vdone[key] = fut.result()
+                self._vdone.move_to_end(key)
+                while len(self._vdone) > VERIFIED_CACHE:
+                    self._vdone.popitem(last=False)
+
+    def _verify_scan(self, query, book_filter, deadline):
         if query.mode == 'exact':
             expr = tokens.expression(query.norm)
             needle = query.orig
@@ -99,7 +141,6 @@ class Engine:
             rx = g.near_regex(query.norm)
             check = lambda raw, norm: rx.search(norm) is not None
             cols = 'id, book_no, \'\', norm'
-        deadline = time.monotonic() + self.budget_s
         last, seen, out = 0, 0, []
         while True:
             ids = [r['id'] for r in self._sql(

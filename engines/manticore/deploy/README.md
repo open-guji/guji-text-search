@@ -63,6 +63,8 @@ curl -s -H "X-FT-Token: $GUJI_SEARCH_TOKEN" localhost:8765/v1/health | python3 -
 curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8765/v1/search?q=%E5%AD%B8'   # 不带令牌应是 404
 ```
 
+**时间预算**（0.1.4 起）：`--budget 7`（线上用值）是单次请求最多等多久；exact／near 复核超了先回 504，后台继续算完（`--finish`，默认 60 秒）并缓存，同一句再查（网站代理会自动重试一次）直接出结果。改这两个值要在 service 的 ExecStart 里加参数后 `systemctl restart`。
+
 端口 8765 要在轻量服务器防火墙放行（只给 EdgeOne 回源用；能限源 IP 段就限）。
 
 ### 监控用的 /v1/health（0.1.2 起，要令牌）

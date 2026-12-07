@@ -22,6 +22,7 @@ def main(argv=None):
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=19309)
     ap.add_argument('--budget', type=float, default=4.0)
+    ap.add_argument('--finish', type=float, default=60.0, help='超预算后后台继续复核、算完缓存的上限秒数')
     ap.add_argument('--concurrency', type=int, default=1)
     ap.add_argument('--queue', type=int, default=4)
     ap.add_argument('--manticore-version', default='')
@@ -31,7 +32,7 @@ def main(argv=None):
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: stop.set())
     with Searchd(a.data, a.bin, a.searchd_port) as sd:
-        eng = Engine(a.data / 'store.sqlite', sd.endpoint, budget_s=a.budget, manticore_version=a.manticore_version,
+        eng = Engine(a.data / 'store.sqlite', sd.endpoint, budget_s=a.budget, finish_s=a.finish, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
         srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None)
         t = threading.Thread(target=srv.serve_forever, daemon=True)

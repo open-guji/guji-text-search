@@ -119,3 +119,29 @@ def test_health_selfcheck(service):
     h = eng.health()
     assert h['searchd'] == 'ok' and h['index_complete'] is True
     assert h['passages_indexed'] == h['passages_store'] > 0
+
+
+def test_verify_finishes_in_background(service, monkeypatch):
+    """复核超预算：本次回 timeout，后台算完缓存，同一句再查直接有结果；正在算的不重复算。"""
+    import time as _t
+    import guji_search_ref as g
+    from guji_manticore.engine import Engine, Timeout
+    tmp, eng, _ = service
+    e = Engine(tmp / 'data/store.sqlite', eng.endpoint, budget_s=0.2, finish_s=30)
+    calls = []
+    real = e._verify_scan
+
+    def slow(*a):
+        calls.append(1)
+        _t.sleep(0.6)
+        return real(*a)
+    monkeypatch.setattr(e, '_verify_scan', slow)
+    q = g.parse_query('學而時習之', 'exact')
+    import pytest as _p
+    with _p.raises(Timeout):
+        e._verified(q, None)
+    with _p.raises(Timeout):
+        e._verified(q, None)          # 还在算：不另起一份
+    _t.sleep(1.0)
+    got = e._verified(q, None)        # 后台已算完：直接拿缓存
+    assert got and calls == [1]

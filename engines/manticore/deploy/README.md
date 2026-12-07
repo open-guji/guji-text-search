@@ -70,6 +70,7 @@ curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8765/v1/search?q=%E5%AD%B8' 
 回 JSON：`ok`（searchd 通且索引文档数与段库一致才为 true）、`index`（searchd 状态、`passages_indexed` 对 `passages_store`、`searchd_ms`）、
 `queue`（当前排队数、上限、并发）、`requests`（近 5 分钟按 search／fetch／list 的请求数、状态码分布如 `504:timeout`／`503:busy`、p50／p95／max 毫秒；只在内存里，不含查询内容）、
 `host`（磁盘剩余、内存可用、1 分钟负载）。供网站监控（open-guji-monitor）与运维排障；`/healthz` 仍不要令牌、只说进程活着。
+**监控令牌**：服务环境变量 `GUJI_MONITOR_TOKEN`（0.1.3 起）有值时，带它的请求只能读 `/v1/health`，其余 `/v1/*` 一律 404；监控用这把，不用搜索令牌。
 建议告警线：`ok=false`；`host.mem_available_mb` < 300；`host.disk_free_mb` < 2048；`requests` 里 `503:busy` 或 `504:timeout` 占比 > 5%。
 
 ## 4. 在机上复测性能（2 GB 限额下）

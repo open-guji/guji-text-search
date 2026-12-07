@@ -30,8 +30,8 @@ class StubEngine:
         return self.status, {'error': {'code': 'timeout', 'message': 'x'}}
 
 
-def _serve(eng, token=None):
-    srv = make_server(eng, port=0, token=token)
+def _serve(eng, token=None, monitor_token=None):
+    srv = make_server(eng, port=0, token=token, monitor_token=monitor_token)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f'http://127.0.0.1:{srv.server_address[1]}'
 
@@ -83,3 +83,15 @@ def test_metrics_window_and_percentiles():
         m.record('/v1/search', 200, ms)
     s = m.snapshot()['endpoints']['search']
     assert s['count'] == 100 and s['p50_ms'] in (50, 51) and s['p95_ms'] in (95, 96) and s['max_ms'] == 100
+
+
+def test_monitor_token_only_reads_health():
+    srv, base = _serve(StubEngine(), token='t', monitor_token='m')
+    try:
+        assert _get(base, '/v1/health', {'X-FT-Token': 'm'})[0] == 200
+        assert _get(base, '/v1/health', {'Authorization': 'Bearer m'})[0] == 200
+        assert _get(base, '/v1/search?q=a', {'X-FT-Token': 'm'})[0] == 404
+        assert _get(base, '/v1/health', {'X-FT-Token': 'x'})[0] == 404
+        assert _get(base, '/v1/search?q=a', {'X-FT-Token': 't'})[0] == 200
+    finally:
+        srv.shutdown()

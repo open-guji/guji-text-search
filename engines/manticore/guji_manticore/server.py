@@ -1,4 +1,4 @@
-"""HTTP 服务：/v1/search、/v1/fetch、/v1/list、/v1/capabilities，另有 /healthz（无令牌，只回 ok 与版本）与 /v1/health（要令牌，详细自检与近 5 分钟指标）。
+"""HTTP 服务：/v1/search、/v1/fetch、/v1/list、/v1/capabilities，另有 /healthz（无令牌，只回 ok 与版本）与 /v1/health（要令牌，详细自检与近 5 分钟指标；另可配 GUJI_MONITOR_TOKEN，它只能读 /v1/health）。
 
     python -m guji_manticore.server --data DATA [--port 19309] [--searchd http://127.0.0.1:19308] [--concurrency 2]
 
@@ -20,7 +20,7 @@ from .engine import Engine
 from .metrics import Metrics, host_stats
 
 
-def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None):
+def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, monitor_token=None):
     slots = threading.BoundedSemaphore(concurrency)
     metrics = Metrics()
     data_dir = Path(engine.store.path).parent
@@ -38,19 +38,26 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
             self.end_headers()
             self.wfile.write(data)
 
-        def _authorized(self):
-            if not token:
-                return True
+        def _given(self):
             got = self.headers.get('X-FT-Token') or ''
             auth = self.headers.get('Authorization') or ''
             if not got and auth.startswith('Bearer '):
                 got = auth[7:]
-            return hmac.compare_digest(got.encode(), token.encode())
+            return got.encode()
+
+        def _authorized(self, path=''):
+            if not token:
+                return True
+            got = self._given()
+            if hmac.compare_digest(got, token.encode()):
+                return True
+            # 监控令牌只认 /v1/health：泄露了也搜不了正文
+            return bool(monitor_token) and path == '/v1/health' and hmac.compare_digest(got, monitor_token.encode())
 
         def _run(self, path, params):
             if path == '/healthz':
                 return self._send(200, {'ok': True, 'versions': engine.versions()})
-            if not self._authorized():
+            if not self._authorized(path):
                 return self._send(404, {'error': {'code': 'not_found', 'message': '没有这个地址'}})
             if path == '/v1/health':
                 return self._send(*self._health())
@@ -112,7 +119,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     eng = Engine(a.data / 'store.sqlite', a.searchd, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
-    srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None)
+    srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
+                      monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None)
     print(f'listening http://{a.host}:{a.port}', flush=True)
     srv.serve_forever()
 

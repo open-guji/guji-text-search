@@ -145,3 +145,25 @@ def test_verify_finishes_in_background(service, monkeypatch):
     _t.sleep(1.0)
     got = e._verified(q, None)        # 后台已算完：直接拿缓存
     assert got and calls == [1]
+
+
+def test_request_log_is_summary_only(service):
+    import json
+    import threading
+    import urllib.request
+    from guji_manticore.server import make_server
+    _, eng, _ = service
+    lines = []
+    srv = make_server(eng, port=0, log=lines.append)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_address[1]}'
+    try:
+        urllib.request.urlopen(base + '/healthz').read()
+        urllib.request.urlopen(base + '/v1/search?q=%E5%AD%B8%E8%80%8C&mode=plain').read()
+    finally:
+        srv.shutdown()
+    assert len(lines) == 1  # healthz 不记
+    rec = json.loads(lines[0])
+    assert rec['kind'] == 'ft_req' and rec['path'] == '/v1/search' and rec['status'] == 200
+    assert rec['qlen'] == 2 and rec['mode'] == 'plain' and 'hits' in rec and 'ms' in rec
+    assert '學而' not in lines[0] and '学而' not in lines[0]

@@ -27,6 +27,7 @@ def main(argv=None):
     ap.add_argument('--queue', type=int, default=4)
     ap.add_argument('--manticore-version', default='')
     ap.add_argument('--site-url', default='https://www.openguji.com', help='阅读页链接的站点；空串则不出 url')
+    ap.add_argument('--no-request-log', action='store_true', help='不输出请求摘要日志（默认每个 /v1/* 一行 JSON 到 stdout，即 journald）')
     a = ap.parse_args(argv)
     stop = threading.Event()
     for s in (signal.SIGTERM, signal.SIGINT):
@@ -35,7 +36,8 @@ def main(argv=None):
         eng = Engine(a.data / 'store.sqlite', sd.endpoint, budget_s=a.budget, finish_s=a.finish, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
         srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
-                          monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None)
+                          monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None,
+                          log=None if a.no_request_log else (lambda line: print(line, flush=True)))
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         print(f'listening http://{a.host}:{a.port}', flush=True)

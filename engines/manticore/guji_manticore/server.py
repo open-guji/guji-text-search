@@ -3,6 +3,7 @@
     python -m guji_manticore.server --data DATA [--port 19309] [--searchd http://127.0.0.1:19308] [--concurrency 2]
 
 并发受限：同时最多 concurrency 个查询，排队超过 queue 个直接回 busy（503），护住小内存机器。
+请求日志：make_server(log=...) 给了就每个 /v1/search|fetch|list 请求记一行 JSON 摘要（_log_line）：不记查询词（只记长度）、不记客户端地址，慢于 SLOW_MS 带 slow=true。
 令牌：环境变量 GUJI_SEARCH_TOKEN 有值时，/v1/* 要带请求头 X-FT-Token（或 Authorization: Bearer）且一致，否则一律 404，
 不暴露服务在不在；/healthz 不要令牌。服务对公网开端口时必须配。
 """
@@ -20,12 +21,44 @@ from .engine import Engine
 from .metrics import Metrics, host_stats
 
 
-def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, monitor_token=None):
+SLOW_MS = 2000
+
+
+def _log_line(path, params, status, body, ms):
+    """一行摘要，供 journald／日志聚合；不含查询词和客户端地址。"""
+    rec = {'ts': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'kind': 'ft_req', 'path': path,
+           'status': status, 'ms': ms}
+    if path == '/v1/search':
+        q = params.get('q') or ''
+        rec['mode'] = params.get('mode') or 'plain'
+        rec['qlen'] = len(q) if isinstance(q, str) else None
+        tot = body.get('total') if isinstance(body, dict) else None
+        if isinstance(tot, dict):
+            rec['hits'] = tot.get('passages')
+            rec['books'] = tot.get('books')
+            rec['capped'] = bool(tot.get('capped'))
+    err = body.get('error') if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        rec['err'] = err.get('code')
+    if ms >= SLOW_MS:
+        rec['slow'] = True
+    return json.dumps(rec, ensure_ascii=False, separators=(',', ':'))
+
+
+def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, monitor_token=None,
+                log=None):
     slots = threading.BoundedSemaphore(concurrency)
     metrics = Metrics()
     data_dir = Path(engine.store.path).parent
     waiting = [0]
     lock = threading.Lock()
+
+    def _emit(path, params, status, body, ms):
+        if log:
+            try:
+                log(_log_line(path, params, status, body, ms))
+            except Exception:  # 日志失败绝不影响请求
+                pass
 
     class H(BaseHTTPRequestHandler):
         def _send(self, status, body):
@@ -65,13 +98,15 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
             with lock:
                 if waiting[0] >= queue:
                     metrics.record(path, 503, 0, 'busy')
+                    _emit(path, params, 503, {'error': {'code': 'busy'}}, 0)
                     return self._send(503, {'error': {'code': 'busy', 'message': '排队已满，请稍后再试'}})
                 waiting[0] += 1
             try:
                 with slots:
                     status, body = engine.handle(path, params)
-                metrics.record(path, status, int((time.monotonic() - t0) * 1000),
-                               body.get('error', {}).get('code') if status != 200 else None)
+                ms = int((time.monotonic() - t0) * 1000)
+                metrics.record(path, status, ms, body.get('error', {}).get('code') if status != 200 else None)
+                _emit(path, params, status, body, ms)
                 self._send(status, body)
             finally:
                 with lock:
@@ -120,7 +155,8 @@ def main(argv=None):
     eng = Engine(a.data / 'store.sqlite', a.searchd, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
     srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
-                      monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None)
+                      monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None,
+                      log=lambda line: print(line, flush=True))
     print(f'listening http://{a.host}:{a.port}', flush=True)
     srv.serve_forever()
 

@@ -3,6 +3,8 @@
     python -m guji_manticore.server --data DATA [--port 19309] [--searchd http://127.0.0.1:19308] [--concurrency 2]
 
 并发受限：同时最多 concurrency 个查询，排队超过 queue 个直接回 busy（503），护住小内存机器。
+请求日志：make_server(log=...) 给了就每个 /v1/* 请求记一行 JSON（见 _log_line）：只记摘要，**不记查询词本身**（只记长度），
+慢查询（>= SLOW_MS）带 slow=true，journald 里 grep 即可。healthz 不记。
 令牌：环境变量 GUJI_SEARCH_TOKEN 有值时，/v1/* 要带请求头 X-FT-Token（或 Authorization: Bearer）且一致，否则一律 404，
 不暴露服务在不在；/healthz 不要令牌。服务对公网开端口时必须配。
 """
@@ -11,6 +13,7 @@ import hmac
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -18,7 +21,31 @@ from urllib.parse import parse_qsl, urlsplit
 from .engine import Engine
 
 
-def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None):
+SLOW_MS = 2000
+
+
+def _log_line(path, params, status, body, ms, queued_ms):
+    """一行摘要，供 journald／日志聚合；不含查询词、不含客户端地址（令牌后面是边缘函数，地址没意义）。"""
+    rec = {'ts': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'kind': 'ft_req', 'path': path,
+           'status': status, 'ms': ms, 'wait_ms': queued_ms}
+    if path == '/v1/search':
+        q = params.get('q') or ''
+        rec['mode'] = params.get('mode') or 'plain'
+        rec['qlen'] = len(q) if isinstance(q, str) else None
+        tot = body.get('total') if isinstance(body, dict) else None
+        if isinstance(tot, dict):
+            rec['hits'] = tot.get('passages')
+            rec['books'] = tot.get('books')
+            rec['capped'] = bool(tot.get('capped'))
+    err = body.get('error') if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        rec['err'] = err.get('code')
+    if ms >= SLOW_MS:
+        rec['slow'] = True
+    return json.dumps(rec, ensure_ascii=False, separators=(',', ':'))
+
+
+def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, log=None):
     slots = threading.BoundedSemaphore(concurrency)
     waiting = [0]
     lock = threading.Lock()
@@ -52,9 +79,18 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
                 if waiting[0] >= queue:
                     return self._send(503, {'error': {'code': 'busy', 'message': '排队已满，请稍后再试'}})
                 waiting[0] += 1
+            t0 = time.monotonic()
             try:
                 with slots:
-                    self._send(*engine.handle(path, params))
+                    t1 = time.monotonic()
+                    status, body = engine.handle(path, params)
+                    t2 = time.monotonic()
+                    self._send(status, body)
+                if log:
+                    try:
+                        log(_log_line(path, params, status, body, int((t2 - t1) * 1000), int((t1 - t0) * 1000)))
+                    except Exception:  # 日志失败绝不影响请求
+                        pass
             finally:
                 with lock:
                     waiting[0] -= 1
@@ -92,7 +128,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     eng = Engine(a.data / 'store.sqlite', a.searchd, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
-    srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None)
+    srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
+                      log=lambda line: print(line, flush=True))
     print(f'listening http://{a.host}:{a.port}', flush=True)
     srv.serve_forever()
 

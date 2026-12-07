@@ -81,3 +81,10 @@ systemctl show guji-text-search -p MemoryCurrent -p MemoryPeak; free -m
 ## 5. 换语料
 
 现在没有增量：换 book-text 快照就整库重建到新目录（`--data /var/lib/guji-text-search/data-新`），建好后改服务单元里的 `--data`、重启，确认 /healthz 的 corpus 版本变了再删旧目录。
+
+## 日志（12-07 起）
+
+- 服务默认每个 `/v1/*` 请求向 stdout 写一行 JSON（`kind=ft_req`：path、status、ms＝引擎耗时、wait_ms＝排队、mode、qlen、hits、books、capped、err；慢于 2 秒带 `slow=true`）。**不含查询词，不含客户端地址。** `/healthz` 不记。关掉用 `--no-request-log`。
+- 看：`sudo journalctl -u guji-text-search -o cat | grep ft_req | tail`；慢查询：`... | grep '"slow":true'`。
+- journald 限额（机器上配一次，**生产机由 Deploy 做**）：`/etc/systemd/journald.conf.d/guji.conf` 写 `[Journal]` / `SystemMaxUse=500M` / `MaxRetentionSec=30day`，然后 `systemctl restart systemd-journald`。
+- 方案见项目文件 `web-logging/网站日志方案-v0.1.md`。

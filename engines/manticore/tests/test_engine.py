@@ -112,3 +112,25 @@ def test_token_required_when_configured(service):
         assert get(q, {'Authorization': 'Bearer s3cret'}) == 200
     finally:
         srv.shutdown()
+
+
+def test_request_log_is_summary_only(service):
+    import json
+    import threading
+    import urllib.request
+    from guji_manticore.server import make_server
+    _, eng, _ = service
+    lines = []
+    srv = make_server(eng, port=0, log=lines.append)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_address[1]}'
+    try:
+        urllib.request.urlopen(base + '/healthz').read()
+        urllib.request.urlopen(base + '/v1/search?q=%E5%AD%B8%E8%80%8C&mode=plain').read()
+    finally:
+        srv.shutdown()
+    assert len(lines) == 1  # healthz 不记
+    rec = json.loads(lines[0])
+    assert rec['kind'] == 'ft_req' and rec['path'] == '/v1/search' and rec['status'] == 200
+    assert rec['qlen'] == 2 and rec['mode'] == 'plain' and 'hits' in rec and 'ms' in rec
+    assert '學而' not in lines[0] and '学而' not in lines[0]

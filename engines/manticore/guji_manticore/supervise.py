@@ -33,7 +33,8 @@ def main(argv=None):
     with Searchd(a.data, a.bin, a.searchd_port) as sd:
         eng = Engine(a.data / 'store.sqlite', sd.endpoint, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
-        srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None)
+        srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
+                          monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         print(f'listening http://{a.host}:{a.port}', flush=True)

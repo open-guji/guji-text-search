@@ -1,0 +1,53 @@
+name: live-check
+
+# 每日线上抽检（P2）：对正在服务读者的 www.openguji.com/api/fulltext 抽约 20 个请求（S1 召回比、S2 简繁一致、S3 near），
+# 一行趋势记录追加到 live-trend 分支的 trend.jsonl（不进 main），后台「线上状态」页读它。
+# 只发 GET，无密钥；站点限流每分钟 30 次，脚本内已节流。红灯 = 有请求报错、召回中位数 < 0.9、或简繁一致性被破坏。
+on:
+  schedule:
+    - cron: '17 19 * * *'   # 北京时间 03:17，搜索机夜间任务之后
+  workflow_dispatch:
+  pull_request:
+    paths: ['benchmark/guji_bench/live.py', 'benchmark/tests/test_live.py', '.github/workflows/live-check.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e api -e 'benchmark[test]'
+      - run: python -m pytest -q benchmark/tests/test_live.py
+      - name: Run live check
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          python -m guji_bench.live --dataset dataset --n 12 | tee "$RUNNER_TEMP/live.json"
+          python - "$RUNNER_TEMP/live.json" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"召回比中位 {r['recall_median']}（最低 {r['recall_min']}，{r['recall_n']} 词）；简繁一致 {r['variants_ok']}/{r['variants_total']}；near {r['near_ok']}/{r['near_total']}；p50 {r['p50_ms']}ms p95 {r['p95_ms']}ms；错误 {len(r['errors'])}")
+          for e in r['errors']: print('-', e)
+          bad = bool(r['errors']) or (r['recall_median'] or 0) < 0.9 or r['variants_ok'] < r['variants_total']
+          open(sys.argv[1] + '.bad', 'w').write('1' if bad else '0')
+          PY
+      - name: Append to live-trend branch
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          git config user.name 'live-check'; git config user.email 'live-check@users.noreply.github.com'
+          git fetch origin live-trend 2>/dev/null && git worktree add "$RUNNER_TEMP/trend" origin/live-trend -B live-trend \
+            || { git worktree add --detach "$RUNNER_TEMP/trend"; git -C "$RUNNER_TEMP/trend" checkout --orphan live-trend; git -C "$RUNNER_TEMP/trend" rm -rf . -q; }
+          cat "$RUNNER_TEMP/live.json" >> "$RUNNER_TEMP/trend/trend.jsonl"
+          cd "$RUNNER_TEMP/trend" && git add trend.jsonl && git commit -qm "live-check $(date -u +%F)" && git push origin live-trend
+      - name: Fail on regression
+        if: ${{ github.event_name != 'pull_request' }}
+        run: test "$(cat "$RUNNER_TEMP/live.json.bad")" = 0

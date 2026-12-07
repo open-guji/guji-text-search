@@ -47,6 +47,19 @@ class Engine:
         return {'spec': SPEC, 'engine': self.engine_name, 'corpus': self.store.meta['snapshot'],
                 'normalizer': self.store.meta['normalizer']}
 
+    def health(self):
+        """自检：searchd 能不能答、索引文档数是否与段库一致。给 /v1/health 用，任何异常都只记在结果里、不抛。"""
+        t0 = time.monotonic()
+        out = {'passages_store': self.store.passages, 'books': self.nbooks}
+        try:
+            rows = self._sql(f'SELECT count(*) AS n FROM {self.table}', deadline=time.monotonic() + 3)
+            n = int(rows[0]['n'])
+            out.update(searchd='ok', passages_indexed=n, index_complete=(n == self.store.passages),
+                       searchd_ms=int((time.monotonic() - t0) * 1000))
+        except (Timeout, Unavailable, KeyError, IndexError, ValueError, TypeError) as e:
+            out.update(searchd='down', searchd_error=str(e)[:200], passages_indexed=None, index_complete=False)
+        return out
+
     def _sql(self, q, deadline=None):
         timeout = 30.0 if deadline is None else deadline - time.monotonic()
         if timeout <= 0:

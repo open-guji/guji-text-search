@@ -18,6 +18,8 @@ from pathlib import Path
 from .client import Client
 
 THROTTLE_S = 2.5  # 站点限流每分钟 30 次，留足余量
+RETRY_WAIT_S = 6  # 5xx 后等多久再试一次（给重启中的引擎／代理缓存一点时间）
+RETRY_STATUS = (502, 503, 504)
 
 
 def _truth_totals(path):
@@ -53,14 +55,27 @@ def run(site, dataset, n=12, day=None, client=None, sleep=time.sleep):
     ds = Path(dataset)
     day = day if day is not None else datetime.date.today().toordinal()
     c = client or Client(site, timeout=30)
-    ms_all, errors = [], []
+    ms_all, errors, transient = [], [], []
+
+    def _err(body):
+        return body.get('error') if isinstance(body, dict) else ''
 
     def call(params, label):
+        """遇到 502/503/504 等 RETRY_WAIT_S 秒再试一次：重试成功记入 transient（偶发），重试仍败才进 errors（持续）。"""
         sleep(THROTTLE_S)
         st, body, ms = c.get('/api/fulltext', params)
-        ms_all.append(ms)
+        ms_all.append(ms)   # 延迟只统计首次请求
+        if st in RETRY_STATUS:
+            sleep(RETRY_WAIT_S)
+            st2, body2, ms2 = c.get('/api/fulltext', params)
+            rec = {'id': label, 'first': f'{st} {_err(body)}'.strip(), 'first_ms': round(ms), 'retry': st2, 'retry_ms': round(ms2)}
+            if st2 == 200:
+                transient.append(rec)
+                return body2
+            errors.append(f'{label}：HTTP {st} {_err(body)}，重试仍 HTTP {st2} {_err(body2)}'.strip())
+            return None
         if st != 200:
-            errors.append(f'{label}：HTTP {st} {body.get("error") if isinstance(body, dict) else ""}'.strip())
+            errors.append(f'{label}：HTTP {st} {_err(body)}'.strip())
             return None
         return body
 
@@ -107,7 +122,7 @@ def run(site, dataset, n=12, day=None, client=None, sleep=time.sleep):
         'variants_ok': same_ok, 'variants_total': same_total,
         'near_ok': near_ok, 'near_total': near_total,
         'p50_ms': _pct(ms_all, 0.5), 'p95_ms': _pct(ms_all, 0.95), 'requests': len(ms_all),
-        'errors': errors, 'low_recall': worst, 'bad_groups': bad_groups,
+        'errors': errors, 'transient': transient, 'low_recall': worst, 'bad_groups': bad_groups,
     }
 
 

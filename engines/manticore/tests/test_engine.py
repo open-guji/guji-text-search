@@ -59,7 +59,7 @@ def test_fetch_list_same(service, naive):
 def test_benchmark_l3(service, tmp_path):
     tmp, _, url = service
     ds = tmp_path / 'dataset'
-    shutil.copytree(ROOT / 'dataset/suites', ds / 'suites', ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv'))
+    shutil.copytree(ROOT / 'dataset/suites', ds / 'suites', ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'S7-source'))
     groups = [dict(id='G1', name='简繁', mode='plain', queries=['学而时习之', '學而時習之'], basis='t', status='ok',
                    expect='same')]
     (ds / 'suites/S2-variants/groups.jsonl').write_text(''.join(json.dumps(x, ensure_ascii=False) + '\n' for x in groups))

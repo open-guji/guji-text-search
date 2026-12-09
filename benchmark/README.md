@@ -4,7 +4,7 @@
 
 ```bash
 pip install -e api -e benchmark
-python -m guji_bench --url http://127.0.0.1:19309 --suites S1,S2,S3,S4,S5,S6 \
+python -m guji_bench --url http://127.0.0.1:19309 --suites S1,S2,S3,S4,S5,S6,S7 \
     --cold-cmd 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches' \
     --engine-host 'i5-7400 4 核 / 16 GB / NVMe' --out benchmark/reports/manticore-2026-12-06.json
 ```
@@ -16,6 +16,7 @@ python -m guji_bench --url http://127.0.0.1:19309 --suites S1,S2,S3,S4,S5,S6 \
 | S3 near | 平铺翻完，段标识集合与真值**完全相等**、无重复、未封顶 |
 | S5 行为 | 逐条：报错码、截断、near 短查询、版本回显、游标不重不漏、`books` 限定、exact ≤ plain ≤ near、引文取回；并且本次运行中**每个响应都符合 `api/schema`** |
 | S6 性能 | 冷查询逐条计时（`--cold-cmd` 清缓存），对照 `plan.json` 的预算；S1 全部查询热跑 P50/P95/最大 |
+| S7 找原典 | 每句名句按书分组取前 10 本书，原典排第几：MRR@10、R@1、R@10，列出没排第 1 的句子；**只出数字，不判过，不参与等级**（排序由引擎自定） |
 
 一致性等级：S1＋S2 过为 L0，再加 S4 为 L1，再加 S3 为 L2，再加 S5 为 L3。只跑部分套件不评等级。
 

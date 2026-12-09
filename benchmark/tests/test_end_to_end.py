@@ -32,7 +32,13 @@ def dataset(tmp_path_factory):
                 (d / f'{ch}.md').write_text(md)
     ds = tmp / 'dataset'
     shutil.copytree(ROOT / 'dataset/suites', ds / 'suites',
-                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv'))
+                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'S7-source'))
+    s7 = ds / 'suites/S7-source'
+    s7.mkdir()
+    # 两条小题：同一句「學而」，原典分别指到命中更多的书（应排第 1）和命中较少的书（应排第 2）
+    (s7 / 'queries.jsonl').write_text(
+        json.dumps(dict(id='S01', q='學而', mode='plain', source='甲', work_ids=['d59df01avcw0']), ensure_ascii=False) + '\n'
+        + json.dumps(dict(id='S02', q='學而', mode='plain', source='乙', work_ids=['d59df01bxyz1']), ensure_ascii=False) + '\n')
     groups = [
         dict(id='G1', name='简繁', mode='plain', queries=['学而时习之', '學而時習之'], basis='t', status='ok', expect='same'),
         dict(id='G2', name='不同', mode='plain', queries=['學而', '三人'], basis='t', status='ok', expect='differ'),
@@ -85,3 +91,15 @@ def test_broken_engine_is_caught(dataset, tmp_path):
     s = rep['suites']
     assert not s['S1-plain']['ok'] and not s['S3-near']['ok'] and not s['S5-behavior']['ok']
     assert rep['level'] is None and code == 1 and not rep['corpus_match']
+
+
+def test_s7_ranks_original_book(dataset, tmp_path):
+    srv, url = start_background(NaiveIndex(FIXTURE, snapshot='book-text@fixture'))
+    try:
+        code, rep = run(url, dataset, tmp_path, suites='S7')
+    finally:
+        srv.shutdown()
+    r = rep['suites']['S7-source']
+    assert r['n'] == 2 and r['r@1'] == 0.5 and r['mrr@10'] == 0.75 and r['r@10'] == 1.0
+    assert [x['id'] for x in r['not_first']] == ['S02'] and r['not_first'][0]['rank'] == 2
+    assert code == 0 and rep['level'].startswith('未跑全')

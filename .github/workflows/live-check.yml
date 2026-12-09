@@ -2,7 +2,7 @@ name: live-check
 
 # 每日线上抽检（P2）：对正在服务读者的 www.openguji.com/api/fulltext 抽约 20 个请求（S1 召回比、S2 简繁一致、S3 near），
 # 一行趋势记录追加到 live-trend 分支的 trend.jsonl（不进 main），后台「线上状态」页读它。
-# 只发 GET，无密钥；站点限流每分钟 30 次，脚本内已节流。红灯 = 有请求报错、召回中位数 < 0.9、或简繁一致性被破坏。
+# 只发 GET，无密钥；站点限流每分钟 30 次，脚本内已节流。红灯 = 有请求重试一次仍报错（5xx 先等几秒重试，重试成功只记为偶发 transient，不亮红灯）、召回中位数 < 0.9、或简繁一致性被破坏。
 on:
   schedule:
     - cron: '17 19 * * *'   # 北京时间 03:17，搜索机夜间任务之后
@@ -35,7 +35,8 @@ jobs:
           python - "$RUNNER_TEMP/live.json" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import json, sys
           r = json.load(open(sys.argv[1]))
-          print(f"召回比中位 {r['recall_median']}（最低 {r['recall_min']}，{r['recall_n']} 词）；简繁一致 {r['variants_ok']}/{r['variants_total']}；near {r['near_ok']}/{r['near_total']}；p50 {r['p50_ms']}ms p95 {r['p95_ms']}ms；错误 {len(r['errors'])}")
+          print(f"召回比中位 {r['recall_median']}（最低 {r['recall_min']}，{r['recall_n']} 词）；简繁一致 {r['variants_ok']}/{r['variants_total']}；near {r['near_ok']}/{r['near_total']}；p50 {r['p50_ms']}ms p95 {r['p95_ms']}ms；持续错误 {len(r['errors'])}；偶发（重试后成功）{len(r['transient'])}")
+          for t in r['transient']: print('- 偶发', t)
           for e in r['errors']: print('-', e)
           bad = bool(r['errors']) or (r['recall_median'] or 0) < 0.9 or r['variants_ok'] < r['variants_total']
           open(sys.argv[1] + '.bad', 'w').write('1' if bad else '0')

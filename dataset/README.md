@@ -5,10 +5,10 @@
 ```
 corpus/corpus.json       语料快照：book-text 提交、书数、章数、段数、字数、归一表版本
 suites/
-  S1-plain/              queries.jsonl（257 条）＋ truth.tsv（query_id、book_id、passages：逐书命中段数）
-  S2-variants/           groups.jsonl（30 组：expect=same 21 组繁简、异体、跨标点；expect=differ 9 组不该合并的字；status=待定 的不计分）＋ counts.tsv（参考）
-  S3-near/               queries.jsonl（12 条差一字）＋ truth.tsv（query_id、passage_id：完整段集合）
-  S4-exact/              queries.jsonl（10 条）＋ truth.tsv（同 S1 格式）
+  S1-plain/              queries.jsonl（267 条）＋ truth.tsv（query_id、book_id、passages：逐书命中段数）
+  S2-variants/           groups.jsonl（49 组：expect=same 28 组繁简、异体、跨标点；expect=differ 20 组不该合并的字；status=待定 的 1 组不计分）＋ counts.tsv（参考）
+  S3-near/               queries.jsonl（30 条差一字：10 句名句各少一字、多一字、错一字）＋ truth.tsv（query_id、passage_id：完整段集合）
+  S4-exact/              queries.jsonl（20 条，id 与 S1 同一串查询的 plain 版对应）＋ truth.tsv（同 S1 格式）
   S5-behavior/           cases.jsonl：接口行为用例（报错、截断、游标、版本回显、Schema）
   S6-perf/               plan.json：冷/热查询清单、时间预算、限内存档位
   S7-source/             找原典（排序），尚未开始

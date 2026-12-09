@@ -4,6 +4,7 @@
 - queries-244.json      网站 fulltext/eval/queries.json：244 条冻结查询（234 fuzzy、10 exact）
 - semantic_cases.json   网站 fulltext/eval/semantic_cases.json：same 20 组、edits 4×3 条差一字、found、exact_le_fuzzy
 - 另 13 条补充查询      ai-team low-memory-search/bench/truth.py 里写死的 S0–S12
+- 2026-12-09 扩充（见下 NEW_*）：S1／S4 10 条、S3 18 条、S2 10 组，直接写在本文件里，保证重跑结果一致
 """
 import json
 from pathlib import Path
@@ -33,6 +34,27 @@ DECIDED = [
     ('偏旁·金钅', '金', '钅', '偏旁归到本字（charmap@66e5a872 起反过来）', 'same'),
 ]
 
+# 2026-12-09 扩充。S4 的 id 与 S1 同一串查询的 plain 版对应（test_exact_within_plain）。
+NEW_EXACT = ['米顛起來', '星圖春分', '蒼髯縁底', '聴杜鵑餐薇蕨', '皇帝論政事書', '鄭伯克段', '靖初經筵講', '羅或皁或', '開宗明義章', '经纔石砚']
+NEW_EXACT_NOTE = 'exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段'
+# (基句, 少一字, 多一字, 错一字)
+NEW_NEAR = [
+    ('溫故而知新', '溫故知新', '溫故而後知新', '溫故以知新'),
+    ('有朋自遠方來', '有朋遠方來', '有朋自遠方而來', '有朋自遠方至'),
+    ('天行健君子以自強不息', '天行健君子自強不息', '天行健君子以自強而不息', '天行健君子以自強不止'),
+    ('君子喻於義', '君子喻義', '君子喻於大義', '君子喻於利'),
+    ('逝者如斯夫', '逝者如斯', '逝者如是斯夫', '逝者如此夫'),
+    ('不義而富且貴', '不義富且貴', '不義而又富且貴', '不義而富且賤'),
+]
+# (名, 各写法, 期望)
+NEW_GROUPS = [
+    ('简繁·书籍', ['书籍', '書籍'], 'same'), ('简繁·龙门', ['龙门', '龍門'], 'same'),
+    ('简繁·万物', ['万物', '萬物'], 'same'), ('简繁·东汉', ['东汉', '東漢'], 'same'),
+    ('简繁·剑气', ['剑气', '劍氣'], 'same'), ('简繁异体·为政', ['为政', '為政', '爲政'], 'same'),
+    ('不同·己已', ['己', '已'], 'differ'), ('不同·未末', ['未', '末'], 'differ'),
+    ('不同·戊戌', ['戊', '戌'], 'differ'), ('不同·日曰', ['日', '曰'], 'differ'),
+]
+
 
 def dump(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,16 +69,24 @@ def main():
                note=q.get('note') or '') for q in qs]
     s1 += [dict(id=f'X{i:02d}', q=q, mode='plain', kind='extra', source='ai-team-bench',
                 note='10 月对比实验补充查询') for i, q in enumerate(EXTRA)]
+    new_ids = [f'Q{245 + i}' for i in range(len(NEW_EXACT))]
+    s1 += [dict(id=i, q=q, mode='plain', kind='variant', source='corpus_extract', note=NEW_EXACT_NOTE)
+           for i, q in zip(new_ids, NEW_EXACT)]
     dump(SUITES / 'S1-plain/queries.jsonl', s1)
 
     s4 = [dict(id=q['id'], q=q['q'], mode='exact', kind=q.get('kind'), source=q.get('source'),
                note=q.get('note') or '') for q in qs if q['mode'] == 'exact']
+    s4 += [dict(id=i, q=q, mode='exact', kind='variant', source='corpus_extract', note=NEW_EXACT_NOTE)
+           for i, q in zip(new_ids, NEW_EXACT)]
     dump(SUITES / 'S4-exact/queries.jsonl', s4)
 
     s3 = []
     for i, c in enumerate(cases['edits']):
         for kind, q in c['variants'].items():
             s3.append(dict(id=f'N{len(s3) + 1:02d}', q=q, mode='near', base=c['base'], kind=kind))
+    for base, a, m, c in NEW_NEAR:
+        for kind, q in (('少一字', a), ('多一字', m), ('错一字', c)):
+            s3.append(dict(id=f'N{len(s3) + 1:02d}', q=q, mode='near', base=base, kind=kind))
     dump(SUITES / 'S3-near/queries.jsonl', s3)
 
     groups = []
@@ -73,6 +103,9 @@ def main():
     for name, a, b, why, expect in DECIDED:
         groups.append(dict(id=f'G{len(groups) + 1:02d}', name=name, mode='plain', queries=[a, b],
                            basis=why, status='ok', expect=expect))
+    for name, qs_, expect in NEW_GROUPS:
+        groups.append(dict(id=f'G{len(groups) + 1:02d}', name=name, mode='plain', queries=qs_,
+                           basis='简繁对应／异体' if expect == 'same' else '形近但音义不同，不应合并', status='ok', expect=expect))
     dump(SUITES / 'S2-variants/groups.jsonl', groups)
     print(len(s1), len(s3), len(s4), len(groups))
 

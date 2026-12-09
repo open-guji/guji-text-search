@@ -72,3 +72,21 @@ def test_corpus():
     c = json.loads((D / 'corpus/corpus.json').read_text())
     assert c['normalizer'] == g.charmap_version()
     assert c['snapshot'].startswith('book-text@')
+
+
+def test_s7_source():
+    qs = jl(S / 'S7-source/queries.jsonl')
+    ids = [q['id'] for q in qs]
+    assert len(ids) == len(set(ids)) and qs
+    hits = {}
+    for r in tsv(S / 'S7-source/hits.tsv'):
+        hits[(r['query_id'], r['book_id'])] = int(r['passages'])
+    qrels = {}
+    for r in tsv(S / 'S7-source/qrels.tsv'):
+        assert r['query_id'] in ids and int(r['grade']) > 0
+        qrels.setdefault(r['query_id'], set()).add(r['book_id'])
+        assert hits[(r['query_id'], r['book_id'])] > 0     # 原典里确有这句
+    for q in qs:
+        assert q['mode'] == 'plain' and not g.parse_query(q['q'], 'plain').truncated
+        assert qrels[q['id']] == set(q['work_ids'])
+        assert len({b for (i, b) in hits if i == q['id']}) > len(q['work_ids'])   # 有别的书也含这句，才谈得上排序

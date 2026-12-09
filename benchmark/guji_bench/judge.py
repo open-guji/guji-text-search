@@ -47,6 +47,39 @@ def passage_ids(client, q, mode):
     return ids, total, None
 
 
+# ---------- S7：找原典（排序，只出数字不判过） ----------
+def suite_source(client, ds, progress=print, k=10):
+    """每句名句搜一次（plain、按书分组、取前 k 本书），看原典（qrels 里 grade>0 的书）排第几。
+    MRR@k、R@1、R@k；注疏转引排在原典前面就是扣分（排名往后）。引擎排序是自己定的，所以本套件只出数字，不参与等级。"""
+    ds = Path(ds)
+    qrels = collections.defaultdict(set)
+    for r in tsv(ds / 'suites/S7-source/qrels.tsv'):
+        if int(r['grade']) > 0:
+            qrels[r['query_id']].add(r['book_id'])
+    queries = jl(ds / 'suites/S7-source/queries.jsonl')
+    ranks, rows, errors = [], [], []
+    for q in queries:
+        status, body, _ = client.search(q=q['q'], mode='plain', group='book', limit=k, per_book=1)
+        if status != 200:
+            errors.append({'id': q['id'], 'q': q['q'], 'error': _err(status, body)})
+            ranks.append(None)
+            continue
+        order = [g['book_id'] for g in body['groups']][:k]
+        rank = next((i + 1 for i, b in enumerate(order) if b in qrels[q['id']]), None)
+        ranks.append(rank)
+        if rank != 1:
+            rows.append({'id': q['id'], 'q': q['q'], 'source': q['source'], 'rank': rank, 'top3': order[:3]})
+    n = len(queries)
+    rr = [1 / r if r else 0.0 for r in ranks]
+    out = {'ok': not errors, 'report_only': True, 'n': n, 'k': k,
+           f'mrr@{k}': round(sum(rr) / n, 4) if n else None,
+           'r@1': round(sum(1 for r in ranks if r == 1) / n, 4) if n else None,
+           f'r@{k}': round(sum(1 for r in ranks if r) / n, 4) if n else None,
+           'not_first': rows, 'errors': errors}
+    progress(f'S7 n={n} mrr@{k}={out[f"mrr@{k}"]} r@1={out["r@1"]}')
+    return out
+
+
 # ---------- S1 / S4：逐书段数完全相等 ----------
 def suite_counts(client, ds, suite, mode, progress=print):
     qs = jl(ds / 'suites' / suite / 'queries.jsonl')

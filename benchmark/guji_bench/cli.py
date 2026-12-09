@@ -1,4 +1,4 @@
-"""python -m guji_bench --url http://127.0.0.1:19309 [--dataset ../dataset] [--suites S1,S2,S3,S4,S5,S6] [--out reports/x.json]"""
+"""python -m guji_bench --url http://127.0.0.1:19309 [--dataset ../dataset] [--suites S1,S2,S3,S4,S5,S6,S7] [--out reports/x.json]"""
 import argparse
 import datetime as dt
 import json
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .client import Client
-from .judge import suite_behavior, suite_counts, suite_groups, suite_near, suite_perf
+from .judge import suite_behavior, suite_counts, suite_groups, suite_near, suite_perf, suite_source
 from .machine import collect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -98,6 +98,8 @@ def main(argv=None):
         log('S4 …'); res['S4-exact'] = suite_counts(client, a.dataset, 'S4-exact', 'exact', log)
     if 'S5' in want:
         log('S5 …'); res['S5-behavior'] = suite_behavior(client, a.dataset, corpus, client.schema_failures, log)
+    if 'S7' in want:
+        log('S7 …'); res['S7-source'] = suite_source(client, a.dataset, log)
     if 'S6' in want:
         log('S6 …'); res['S6-perf'] = suite_perf(client, a.dataset, a.cold_cmd, log)
 

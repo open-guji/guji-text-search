@@ -73,6 +73,7 @@ curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8765/v1/search?q=%E5%AD%B8' 
 `queue`（当前排队数、上限、并发）、`requests`（近 5 分钟按 search／fetch／list 的请求数、状态码分布如 `504:timeout`／`503:busy`、p50／p95／max 毫秒；只在内存里，不含查询内容）、
 `host`（磁盘剩余、内存可用、1 分钟负载）。供网站监控（open-guji-monitor）与运维排障；`/healthz` 仍不要令牌、只说进程活着。
 **监控令牌**：服务环境变量 `GUJI_MONITOR_TOKEN`（0.1.3 起）有值时，带它的请求只能读 `/v1/health`，其余 `/v1/*` 一律 404；监控用这把，不用搜索令牌。
+`requests` 旁边的 `last_24h`（0.1.6 起）：过去 24 小时的请求总数、5xx 总数，以及有 5xx 的分钟（`bad_minutes`，最近 120 个，每个带状态码分布）；`started_at` 是进程起点。零星几个分钟是偶发，连续多个分钟是持续故障；进程重启后从零算。
 建议告警线：`ok=false`；`host.mem_available_mb` < 300；`host.disk_free_mb` < 2048；`requests` 里 `503:busy` 或 `504:timeout` 占比 > 5%。
 
 ## 4. 在机上复测性能（2 GB 限额下）
@@ -99,3 +100,4 @@ systemctl show guji-text-search -p MemoryCurrent -p MemoryPeak; free -m
 - 看：`sudo journalctl -u guji-text-search -o cat | grep ft_req | tail`；慢查询：`... | grep '"slow":true'`。
 - journald 限额（机器上配一次，**生产机由 Deploy 做**）：`/etc/systemd/journald.conf.d/guji.conf` 写 `[Journal]` / `SystemMaxUse=500M` / `MaxRetentionSec=30day`，然后 `systemctl restart systemd-journald`。
 - 方案见项目文件 `web-logging/网站日志方案-v0.1.md`。
+- 启动与退出各写一行 `kind=ft_life`（`event=start|stop`，带 pid、引擎版本；stop 带 `reason`：SIGTERM／SIGINT／searchd_exited）。数重启：`journalctl -u guji-text-search -o cat | grep ft_life`；有 start 没有前一个 stop，就是被强杀（如内存不足）。

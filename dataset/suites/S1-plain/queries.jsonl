@@ -255,3 +255,13 @@
 {"id": "X10", "q": "學而習之", "mode": "plain", "kind": "extra", "source": "ai-team-bench", "note": "10 月对比实验补充查询"}
 {"id": "X11", "q": "學而時學之", "mode": "plain", "kind": "extra", "source": "ai-team-bench", "note": "10 月对比实验补充查询"}
 {"id": "X12", "q": "不存在的測試字符串甲乙丙丁", "mode": "plain", "kind": "extra", "source": "ai-team-bench", "note": "10 月对比实验补充查询"}
+{"id": "Q245", "q": "米顛起來", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q246", "q": "星圖春分", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q247", "q": "蒼髯縁底", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q248", "q": "聴杜鵑餐薇蕨", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q249", "q": "皇帝論政事書", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q250", "q": "鄭伯克段", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q251", "q": "靖初經筵講", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q252", "q": "羅或皁或", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q253", "q": "開宗明義章", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}
+{"id": "Q254", "q": "经纔石砚", "mode": "plain", "kind": "variant", "source": "corpus_extract", "note": "exact 模式用原字查询（只应命中字形相同处）；12-09 随机抽取含异体／繁体字的原文片段"}

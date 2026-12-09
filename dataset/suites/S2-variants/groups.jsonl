@@ -37,3 +37,13 @@
 {"id": "G37", "name": "不同·它他", "mode": "plain", "queries": ["它", "他"], "basis": "它与他不同", "status": "ok", "expect": "differ"}
 {"id": "G38", "name": "不同·柳柽", "mode": "plain", "queries": ["柳", "柽"], "basis": "柳与柽（檉）不同", "status": "ok", "expect": "differ"}
 {"id": "G39", "name": "偏旁·金钅", "mode": "plain", "queries": ["金", "钅"], "basis": "偏旁归到本字（charmap@66e5a872 起反过来）", "status": "ok", "expect": "same"}
+{"id": "G40", "name": "简繁·书籍", "mode": "plain", "queries": ["书籍", "書籍"], "basis": "简繁对应／异体", "status": "ok", "expect": "same"}
+{"id": "G41", "name": "简繁·龙门", "mode": "plain", "queries": ["龙门", "龍門"], "basis": "简繁对应／异体", "status": "ok", "expect": "same"}
+{"id": "G42", "name": "简繁·万物", "mode": "plain", "queries": ["万物", "萬物"], "basis": "简繁对应／异体", "status": "ok", "expect": "same"}
+{"id": "G43", "name": "简繁·东汉", "mode": "plain", "queries": ["东汉", "東漢"], "basis": "简繁对应／异体", "status": "ok", "expect": "same"}
+{"id": "G44", "name": "简繁·剑气", "mode": "plain", "queries": ["剑气", "劍氣"], "basis": "简繁对应／异体", "status": "ok", "expect": "same"}
+{"id": "G45", "name": "简繁异体·为政", "mode": "plain", "queries": ["为政", "為政", "爲政"], "basis": "简繁对应／异体", "status": "ok", "expect": "same"}
+{"id": "G46", "name": "不同·己已", "mode": "plain", "queries": ["己", "已"], "basis": "形近但音义不同，不应合并", "status": "ok", "expect": "differ"}
+{"id": "G47", "name": "不同·未末", "mode": "plain", "queries": ["未", "末"], "basis": "形近但音义不同，不应合并", "status": "ok", "expect": "differ"}
+{"id": "G48", "name": "不同·戊戌", "mode": "plain", "queries": ["戊", "戌"], "basis": "形近但音义不同，不应合并", "status": "ok", "expect": "differ"}
+{"id": "G49", "name": "不同·日曰", "mode": "plain", "queries": ["日", "曰"], "basis": "形近但音义不同，不应合并", "status": "ok", "expect": "differ"}

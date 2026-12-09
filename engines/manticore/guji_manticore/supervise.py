@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .engine import Engine
 from .searchd import Searchd
-from .server import make_server
+from .server import lifecycle_line, make_server
 
 
 def main(argv=None):
@@ -30,8 +30,9 @@ def main(argv=None):
     ap.add_argument('--no-request-log', action='store_true', help='不输出请求摘要日志（默认每个 /v1/* 一行 JSON 到 stdout，即 journald）')
     a = ap.parse_args(argv)
     stop = threading.Event()
+    why = []   # 退出原因：收到的信号名，或 searchd 意外退出
     for s in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(s, lambda *_: stop.set())
+        signal.signal(s, lambda n, _f: (why.append(signal.Signals(n).name), stop.set()))
     with Searchd(a.data, a.bin, a.searchd_port) as sd:
         eng = Engine(a.data / 'store.sqlite', sd.endpoint, budget_s=a.budget, finish_s=a.finish, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
@@ -40,12 +41,15 @@ def main(argv=None):
                           log=None if a.no_request_log else (lambda line: print(line, flush=True)))
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
+        print(lifecycle_line('start', eng.versions(), host=a.host, port=a.port), flush=True)
         print(f'listening http://{a.host}:{a.port}', flush=True)
         while not stop.wait(0.5):
             if sd.proc.poll() is not None:
                 print('searchd 意外退出', file=sys.stderr)
+                print(lifecycle_line('stop', eng.versions(), reason='searchd_exited', code=sd.proc.returncode), flush=True)
                 srv.shutdown()
                 sys.exit(1)
+        print(lifecycle_line('stop', eng.versions(), reason=(why[0] if why else 'stop')), flush=True)
         srv.shutdown()
 
 

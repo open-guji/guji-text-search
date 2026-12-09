@@ -95,3 +95,24 @@ def test_monitor_token_only_reads_health():
         assert _get(base, '/v1/search?q=a', {'X-FT-Token': 't'})[0] == 200
     finally:
         srv.shutdown()
+
+
+def test_last_24h_bad_minutes_and_lifecycle():
+    import json as _j
+    from guji_manticore.server import lifecycle_line
+    t = [1_000_000.0]
+    m = Metrics(wall=lambda: t[0])
+    m.record('/v1/search', 200, 5)
+    t[0] += 60
+    m.record('/v1/search', 504, 7000, 'timeout')
+    m.record('/v1/search', 504, 7000, 'timeout')
+    m.record('/v1/search', 503, 0, 'busy')
+    d = m.snapshot()['last_24h']
+    assert d['requests'] == 4 and d['errors_5xx'] == 3 and d['bad_minutes_total'] == 1
+    assert d['bad_minutes'][0]['errors'] == {'504:timeout': 2, '503:busy': 1}
+    t[0] += 90000                       # 超过 24 小时的旧分钟不再计入
+    m.record('/v1/search', 200, 5)
+    d = m.snapshot()['last_24h']
+    assert d['requests'] == 1 and d['errors_5xx'] == 0 and d['bad_minutes'] == []
+    rec = _j.loads(lifecycle_line('stop', {'engine': 'e'}, reason='SIGTERM'))
+    assert rec['kind'] == 'ft_life' and rec['event'] == 'stop' and rec['reason'] == 'SIGTERM'

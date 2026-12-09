@@ -45,6 +45,14 @@ def _log_line(path, params, status, body, ms):
     return json.dumps(rec, ensure_ascii=False, separators=(',', ':'))
 
 
+def lifecycle_line(event, versions, **extra):
+    """启动／退出各一行（kind=ft_life）：事后能数出进程被重启过几次、为什么退出。"""
+    rec = {'ts': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'kind': 'ft_life', 'event': event,
+           'pid': os.getpid(), 'engine': (versions or {}).get('engine')}
+    rec.update(extra)
+    return json.dumps(rec, ensure_ascii=False, separators=(',', ':'))
+
+
 def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, monitor_token=None,
                 log=None):
     slots = threading.BoundedSemaphore(concurrency)
@@ -157,8 +165,12 @@ def main(argv=None):
     srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
                       monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None,
                       log=lambda line: print(line, flush=True))
+    print(lifecycle_line('start', eng.versions(), host=a.host, port=a.port), flush=True)
     print(f'listening http://{a.host}:{a.port}', flush=True)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    finally:
+        print(lifecycle_line('stop', eng.versions(), reason='exit'), flush=True)
 
 
 if __name__ == '__main__':

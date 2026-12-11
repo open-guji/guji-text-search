@@ -1,6 +1,7 @@
-"""建库：book-text 检出 → SQLite 段库 → Manticore 普通索引 → 挂到 RT 表。
+"""建库：装载器（book-text＋book-index，或 jsonl）→ SQLite 段库 → Manticore 普通索引 → 挂到 RT 表。
 
-    python -m guji_manticore.build all --text-root BOOK_TEXT --commit c76c233... --data DATA [--bin MANTICORE_BIN_DIR] [--jobs 4]
+    python -m guji_manticore.build all --text-root BOOK_TEXT [--book-index BOOK_INDEX] --commit c76c233... --data DATA [--bin MANTICORE_BIN_DIR] [--jobs 4]
+    python -m guji_manticore.build all --jsonl books.jsonl --data DATA   # CBDB 格式，一行一部书
 
 分步：store（段库）、conf（写 manticore.conf）、index（indexer 建普通索引）、attach（起 searchd，ATTACH 到 RT 后停）。
 DATA 目录：store.sqlite、manticore.conf、plain/、rt/、state/、log/。
@@ -19,6 +20,9 @@ from pathlib import Path
 
 import guji_search_ref as g
 
+from guji_search_ref.bookmeta import PERIOD_IDX, book_year
+from guji_search_ref.loaders import book_passages, open_loader
+
 from .store import INDEXES, SCHEMA
 from . import tokens
 
@@ -34,67 +38,71 @@ COMMON = '''
  access_dict = mmap'''
 
 
-def book_list(root):
-    """书 id 取自 index/texts/*.json 的键（与 dataset 真值同口径），按 id 排序，返回 [(book, default 目录)]。"""
-    ids = set()
-    for f in (root / 'index' / 'texts').glob('*.json'):
-        ids.update(json.loads(f.read_text()))
-    out = []
-    for book in sorted(ids):
-        t = book[-3:]
-        for top in ('Work', 'Book'):
-            d = root / top / t[0] / t[1] / t[2] / book / 'default'
-            if d.is_dir():
-                out.append((book, str(d)))
-                break
-    return out
-
-
 def _book_rows(arg):
-    book, d = arg
-    rows, chs = [], []
-    for f in sorted(Path(d).glob('*.md')):
-        md = g.read_chapter(f.read_bytes())
-        ps = g.chapter_passages(md)
-        first_label = next((h for _, _, _, h, _ in ps if h), None)
-        chs.append((f.stem, first_label, len(ps)))
-        for seq, s, e, label, raw in ps:
-            rows.append((f.stem, seq, label or None, raw, g.norm_text(raw), s))
-    return book, rows, chs
+    """子进程：装一部书、切段、解析标题树。"""
+    loader, unit = arg
+    rec = loader.load(unit)
+    ps, toc = book_passages(rec)
+    rows = [(ch, seq, label, raw, g.norm_text(raw), s, h, t) for ch, seq, s, label, raw, h, t in ps]
+    chs = {ch: [None, 0] for ch, _ in rec.chapters}          # 没有可检索段的章也记一行（n=0）
+    for ch, seq, label, *_ in rows:
+        c = chs[ch]
+        c[0] = c[0] or label                                   # 章名：该章第一个标题
+        c[1] += 1
+    return rec, rows, toc, [(ch, lab, n) for ch, (lab, n) in chs.items()]
 
 
-def build_store(text_root, commit, data, jobs=4):
+_INFO = ('title', 'authors', 'edition_label', 'script', 'quality', 'period', 'year', 'dynasty')
+
+
+def build_store(loader, data, jobs=4, commit=''):
+    """loader：guji_search_ref.loaders 的装载器。段库写到 DATA/store.sqlite（先写 .tmp 再换名）。"""
     data.mkdir(parents=True, exist_ok=True)
     path = data / 'store.sqlite'
     tmp = data / 'store.sqlite.tmp'
     tmp.unlink(missing_ok=True)
     c = sqlite3.connect(tmp)
     c.executescript('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-262144;' + SCHEMA)
-    books = book_list(Path(text_root))
-    pid, t0, nbooks, chars = 0, time.time(), 0, 0
+    units = loader.units()
+    pid, tid, t0, chars = 0, 0, time.time(), 0
+    book_no = {}
     with Pool(jobs) as pool:
-        for i, (book, rows, chs) in enumerate(pool.imap(_book_rows, books, chunksize=4), 1):
+        for i, (rec, rows, toc, chs) in enumerate(pool.imap(_book_rows, [(loader, u) for u in units], chunksize=4), 1):
             if not rows:
                 continue
-            nbooks += 1
-            c.execute('INSERT INTO books(no, book) VALUES (?, ?)', (nbooks, book))
-            first = {}
-            batch = []
-            for ch, seq, label, raw, norm, start in rows:
+            if rec.id not in book_no:
+                book_no[rec.id] = len(book_no) + 1
+                c.execute('INSERT INTO books(no, book) VALUES (?, ?)', (book_no[rec.id], rec.id))
+            no, ed = book_no[rec.id], rec.edition
+            m = rec.meta
+            c.execute('INSERT INTO bookinfo VALUES (?,?,?,?,?,?,?,?,?,?)',
+                      (no, ed, m.get('title'), json.dumps(m['authors'], ensure_ascii=False) if m.get('authors') else None,
+                       m.get('edition_label'), m.get('script'), m.get('quality'), m.get('period'), m.get('year'),
+                       m.get('dynasty')))
+            first, batch, tids = {}, [], []
+            for ch, seq, label, raw, norm, start, h, t in rows:
                 pid += 1
                 first.setdefault(ch, pid)
                 chars += len(norm)
-                batch.append((pid, nbooks, 'default', ch, seq, label, raw, norm, start))
-            c.executemany('INSERT INTO p VALUES (?,?,?,?,?,?,?,?,?)', batch)
+                batch.append((pid, no, ed, ch, seq, label, raw, norm, start, h, tid + 1 + t))
+            # 标题树节点的首段：章节点 = 该章第一段，标题节点 = 标题段
+            pos = {(ch, seq): first[ch] + seq for ch, seq, *_ in rows}
+            for k, (ch, seq, lv, parent, title) in enumerate(toc):
+                tids.append((tid + 1 + k, no, ed, ch, lv, None if parent is None else tid + 1 + parent, title,
+                             pos.get((ch, seq))))
+            tid += len(toc)
+            c.executemany('INSERT INTO p VALUES (?,?,?,?,?,?,?,?,?,?,?)', batch)
+            c.executemany('INSERT INTO toc VALUES (?,?,?,?,?,?,?,?)', tids)
             c.executemany('INSERT INTO chapters VALUES (?,?,?,?,?,?)',
-                          [(nbooks, 'default', ch, lab, first.get(ch), n) for ch, lab, n in chs])
+                          [(no, ed, ch, lab, first.get(ch), n) for ch, lab, n in chs])
             if i % 500 == 0:
                 c.commit()
-                print(json.dumps({'books': i, 'of': len(books), 'passages': pid, 'seconds': round(time.time() - t0)}),
+                print(json.dumps({'books': i, 'of': len(units), 'passages': pid, 'seconds': round(time.time() - t0)}),
                       flush=True)
     c.executescript(INDEXES)
-    meta = {'snapshot': f'book-text@{commit[:7]}', 'commit': commit, 'normalizer': g.charmap_version(),
-            'books': str(nbooks), 'passages': str(pid), 'searchable_characters': str(chars),
+    meta = {'snapshot': loader.snapshot(), 'commit': commit, 'normalizer': g.charmap_version(),
+            'books': str(len(book_no)), 'passages': str(pid), 'searchable_characters': str(chars),
+            'loader': type(loader).__name__, 'namespace': getattr(loader, 'namespace', 'guji'),
             'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'seconds': str(round(time.time() - t0))}
     c.executemany('INSERT INTO meta VALUES (?, ?)', meta.items())
     c.commit()
@@ -104,12 +112,27 @@ def build_store(text_root, commit, data, jobs=4):
     return meta
 
 
+YEAR_NONE = -9999     # 年份属性：不明（YEAR_MIN 是 -3000）
+
+
+def book_attrs(c):
+    """{(书号, 版本): (时代属性, 年份属性)}：时代 = 时代序号＋1（0 为不明）；年份 = 作者年，没有取时代中值，都没有为 YEAR_NONE。"""
+    out = {}
+    for no, ed, period, year in c.execute('SELECT book_no, edition, period, year FROM bookinfo'):
+        p = PERIOD_IDX.get(period)
+        y = book_year((p, year))
+        out[(no, ed)] = (0 if p is None else p + 1, YEAR_NONE if y is None else y)
+    return out
+
+
 def tsv(data):
-    """indexer 的 tsvpipe：id、book、grams、chars。"""
+    """indexer 的 tsvpipe：id、book、hlev、period、year、grams、chars（规范 0.9.0 起多三个整数属性）。"""
     c = sqlite3.connect((data / 'store.sqlite').as_uri() + '?mode=ro', uri=True)
+    attrs = book_attrs(c)
     out = sys.stdout
-    for pid, book_no, norm in c.execute('SELECT id, book_no, norm FROM p ORDER BY id'):
-        out.write(f'{pid}\t{book_no}\t{tokens.grams(norm)}\t{tokens.chars(norm)}\n')
+    for pid, book_no, ed, hlev, norm in c.execute('SELECT id, book_no, edition, hlev, norm FROM p ORDER BY id'):
+        per, yr = attrs.get((book_no, ed), (0, YEAR_NONE))
+        out.write(f'{pid}\t{book_no}\t{hlev}\t{per}\t{yr}\t{tokens.grams(norm)}\t{tokens.chars(norm)}\n')
 
 
 def write_conf(data, port=19308, threads=2, rt_mem='32M', indexer_mem='256M'):
@@ -120,6 +143,9 @@ def write_conf(data, port=19308, threads=2, rt_mem='32M', indexer_mem='256M'):
  type = tsvpipe
  tsvpipe_command = {py} -m guji_manticore.build tsv --data {shlex.quote(str(data))}
  tsvpipe_attr_uint = book
+ tsvpipe_attr_uint = hlev
+ tsvpipe_attr_uint = period
+ tsvpipe_attr_bigint = year
  tsvpipe_field = grams
  tsvpipe_field = chars
 }}
@@ -133,6 +159,9 @@ index {TABLE} {{
  rt_field = grams
  rt_field = chars
  rt_attr_uint = book
+ rt_attr_uint = hlev
+ rt_attr_uint = period
+ rt_attr_bigint = year
  rt_mem_limit = {rt_mem}{COMMON}
 }}
 indexer {{
@@ -183,7 +212,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('step', choices=['all', 'store', 'conf', 'index', 'attach', 'tsv'])
     ap.add_argument('--data', type=Path, required=True)
-    ap.add_argument('--text-root', type=Path)
+    ap.add_argument('--text-root', type=Path, help='guji 装载器：book-text 检出')
+    ap.add_argument('--book-index', type=Path, help='guji 装载器：book-index 检出（给题名、作者、时代；可不给）')
+    ap.add_argument('--jsonl', type=Path, help='改用 jsonl 装载器（CBDB 格式），与 --text-root 二选一')
+    ap.add_argument('--namespace', help='标识前缀（jsonl 装载器用；默认取文件名）')
     ap.add_argument('--commit', default='unknown')
     ap.add_argument('--bin', default=os.environ.get('MANTICORE_BIN'))
     ap.add_argument('--port', type=int, default=19308)
@@ -192,7 +224,15 @@ def main(argv=None):
     data = a.data.resolve()
     if a.step == 'tsv':
         return tsv(data)
-    steps = [('store', lambda: build_store(a.text_root, a.commit, data, a.jobs)), ('conf', lambda: write_conf(data, a.port)),
+    def store():
+        if a.jsonl:
+            loader = open_loader('jsonl', path=a.jsonl, namespace=a.namespace)
+        elif a.text_root:
+            loader = open_loader('guji', text_root=a.text_root, commit=a.commit, book_index=a.book_index)
+        else:
+            ap.error('store 步要给 --text-root 或 --jsonl')
+        return build_store(loader, data, a.jobs, commit=a.commit)
+    steps = [('store', store), ('conf', lambda: write_conf(data, a.port)),
              ('index', lambda: build_index(data, a.bin)), ('attach', lambda: attach(data, a.bin, a.port))]
     for name, run in steps:
         if a.step in ('all', name):

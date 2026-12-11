@@ -16,16 +16,16 @@
     python -m guji_manticore.bookmeta --ids /path/to/book-text/index/texts --out book_meta.json --book-index /path/to/book-index
 """
 import argparse
-import glob
 import json
 import math
-import os
 from pathlib import Path
 
 from guji_search_ref.bookmeta import PERIOD_IDX, PERIOD_YEAR, PERIODS  # noqa: F401  时代轴与中值年以 api 参考实现为准
 UNKNOWN_YEAR = 1300
 EARLY_WINDOW = 50      # 年：与最早者相差不超过这个数的书都算「最早一批」
 EARLY_BONUS = 3.0      # 加在 ln(1+命中段数) 上；3 约等于抵 20 倍的命中段数
+TITLE_BONUS = 3.0      # 题名含查询的书加分，与原典加分同量
+TITLE_EXACT_BONUS = 10.0  # 题名就是查询（搜「論語」时《論語》本身）：相当于命中段数乘 2 万倍，实际上总排最前
 FILE = 'book_meta.json'
 
 
@@ -37,16 +37,26 @@ def book_year(meta, book_id):
     return PERIOD_YEAR[p] if p is not None else UNKNOWN_YEAR
 
 
-def order(meta, counts):
-    """counts: [(book_id, 命中段数)] → 同样的元素，按「原典加分」后的得分降序，同分按书 id。"""
+def order(meta, counts, titled=None):
+    """counts: [(book_id, 命中段数)] → 同样的元素，按得分降序，同分按书 id。
+    得分 = ln(1+命中段数) + 原典加分（meta 为 None 时不加）+ 题名加分（titled：{书id: 加分}，见 title_bonus）。"""
+    titled = titled or {}
     if not counts:
         return []
-    years = {b: book_year(meta, b) for b, _ in counts}
-    first = min(years.values())
+    if meta is not None:
+        years = {b: book_year(meta, b) for b, _ in counts}
+        first = min(years.values())
     def key(x):
         b, n = x
-        return (-(math.log(1 + n) + (EARLY_BONUS if years[b] <= first + EARLY_WINDOW else 0.0)), b)
+        early = meta is not None and years[b] <= first + EARLY_WINDOW
+        return (-(math.log(1 + n) + (EARLY_BONUS if early else 0.0) + titled.get(b, 0.0)), b)
     return sorted(counts, key=key)
+
+
+
+def title_bonus(found):
+    """catalog 的匹配结果 [(书id, field, match)] → {书id: 题名加分}（规范 0.8.0，作者命中不加分）。"""
+    return {b: TITLE_EXACT_BONUS if m == 'exact' else TITLE_BONUS for b, f, m in found if f == 'title'}
 
 
 def load(path):
@@ -57,68 +67,14 @@ def load(path):
     return {'source': d.get('source', ''), 'books': {k: tuple(v) for k, v in d['books'].items()}}
 
 
-def _json(f):
-    try:
-        return json.load(open(f))
-    except Exception:
-        return None
-
-
-def _num(v):
-    if isinstance(v, list):
-        v = [x for x in v if isinstance(x, (int, float))]
-        v = v[0] if v else None
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-
-
 def build(book_index, book_ids, source=''):
-    bi = str(book_index)
-    ids = set(book_ids)
-    files = {}
-    for t in ('Work', 'Book', 'Collection'):
-        for f in glob.glob(f'{bi}/{t}/*/*/*/*.json'):
-            i = os.path.basename(f).split('-')[0]
-            if i in ids and i not in files:
-                files[i] = f
-    # 语料比 book-index 旧时，书已被并条：losers→keeper
-    merge = {}
-    for f in glob.glob(f'{bi}/.claude/qa/**/*.json', recursive=True):
-        d = _json(f)
-        if isinstance(d, dict) and isinstance(d.get('merges'), list):
-            for x in d['merges']:
-                if isinstance(x, dict):
-                    for l in x.get('losers', []):
-                        merge[l] = x.get('keeper')
-    for i in ids - set(files):
-        k = merge.get(i)
-        if k:
-            for t in ('Work', 'Book', 'Collection'):
-                g = glob.glob(f'{bi}/{t}/*/*/*/{k}-*.json')
-                if g:
-                    files[i] = g[0]
-                    break
-    ent = {os.path.basename(f).split('-')[0]: f for f in glob.glob(f'{bi}/Entity/*/*/*/*.json')}
+    """book_meta.json 的内容：{书id: [时代序号, 作者年]}。读 book-index 的逻辑在参考实现（装载器共用）。"""
+    from guji_search_ref.loaders.bookindex import read
     out = {}
-    dates = {}
-    for i, f in files.items():
-        d = _json(f) or {}
-        p = PERIOD_IDX.get(d.get('period'))
-        y = None
-        for a in d.get('authors', []):
-            e = a.get('entity_id')
-            if e in ent:
-                if e not in dates:
-                    dates[e] = (_json(ent[e]) or {}).get('dates') or {}
-                dt = dates[e]
-                for k, off in (('death', 0), ('birth', 30), ('floruit', 0)):
-                    v = _num(dt.get(k))
-                    if v is not None:
-                        y = v + off
-                        break
-            if y is not None:
-                break
-        if p is not None or y is not None:
-            out[i] = [p, y]
+    for i, m in read(book_index, book_ids).items():
+        p = PERIOD_IDX.get(m['period'])
+        if p is not None or m['year'] is not None:
+            out[i] = [p, m['year']]
     return {'source': source, 'periods': PERIODS, 'books': out}
 
 

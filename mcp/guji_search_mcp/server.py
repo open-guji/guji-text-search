@@ -24,7 +24,7 @@ INSTRUCTIONS = '''在开源古籍的正文全文里找一句古文出现在哪�
 - 先用 search 找；结果按书排，命中段数多的书在前。要看上下文或引用原文，用 fetch 取那一段（id 原样传）。
 - mode：plain（默认）繁简、异体视为同字，忽略标点；exact 只认原字形；near 容许差一个字（多一字、少一字、换一字），记不准原句时用，查询须至少 4 字。
 - 查询只写原文里的字，不要写书名、作者或解释性文字；要限定在某几部书里搜，把书 id 传给 books。
-- 结果里 text 用【】标出命中处。引用时附上 url。'''
+- 结果里 text 用【】标出命中处；path 是从卷到节的标题链（出处）。引用时附上 url。'''
 
 _MARK = re.compile(r'</?mark>')
 
@@ -35,6 +35,7 @@ class Result(TypedDict):
     title: str
     chapter: str
     label: str | None
+    path: list[str] | None
     text: str
     url: str | None
 
@@ -60,6 +61,7 @@ class FetchOutput(TypedDict):
     title: str
     chapter: str
     label: str | None
+    path: list[str] | None
     text: str
     before: list[Passage]
     after: list[Passage]
@@ -93,8 +95,12 @@ class Backend:
         except (OSError, ValueError) as e:
             raise ToolError(f'连不上搜索服务：{e}')
 
-    def title(self, book_id):
-        return self.titles.get(book_id, book_id)
+    def title(self, book_id, books=None):
+        """书名：先用搜索响应里的 books 字典（引擎有书目时，规范 0.8.0），再用书名表，都没有就用书 id。"""
+        t = ((books or {}).get(book_id) or {}).get('title')
+        if t:
+            self.titles.setdefault(book_id, t)
+        return t or self.titles.get(book_id, book_id)
 
 
 def load_titles(src):
@@ -122,8 +128,9 @@ def build(backend):
         results = []
         for h in b['hits']:
             text = _unescape(_MARK.sub(lambda m: '】' if m.group(0) == '</mark>' else '【', h['snippet']))
-            results.append({'id': h['id'], 'book_id': h['book_id'], 'title': backend.title(h['book_id']),
-                            'chapter': h['chapter'], 'label': h.get('label'), 'text': text, 'url': h.get('url')})
+            results.append({'id': h['id'], 'book_id': h['book_id'], 'title': backend.title(h['book_id'], b.get('books')),
+                            'chapter': h['chapter'], 'label': h.get('label'), 'path': h.get('path'), 'text': text,
+                            'url': h.get('url')})
         notes = [d['message'] for d in b.get('diagnostics', [])]
         if b['query']['truncated']:
             notes.append('查询超过 64 字，已截断')
@@ -138,7 +145,7 @@ def build(backend):
         """id：search 结果的 id（段标识，可带 @引文）。context：前后各带几段，0–5。"""
         b = backend.get('/v1/fetch', {'id': id, 'context': max(0, min(5, int(context)))})
         return {'id': b['id'], 'book_id': b['book_id'], 'title': backend.title(b['book_id']), 'chapter': b['chapter'],
-                'label': b.get('label'), 'text': b['text'],
+                'label': b.get('label'), 'path': b.get('path'), 'text': b['text'],
                 'before': [{'id': x['id'], 'text': x['text']} for x in b.get('before', [])],
                 'after': [{'id': x['id'], 'text': x['text']} for x in b.get('after', [])],
                 'prev': b.get('prev'), 'next': b.get('next'), 'url': b.get('url')}

@@ -25,6 +25,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE.parent / 'api' / 'reference'))
 import guji_search_ref as g  # noqa: E402
+from guji_search_ref.loaders.guji import GujiLoader
+from guji_search_ref.loaders.jsonl import JsonlLoader  # noqa: E402
 
 D = HERE
 SUITES = D / 'suites'
@@ -32,22 +34,6 @@ SUITES = D / 'suites'
 
 def load_jsonl(p):
     return [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
-
-
-def book_dirs(root):
-    """书 id 列表取自 index/texts/*.json 的键（与 10 月实验同口径），按 id 排序；找 Work/ 或 Book/ 下的 default 目录。"""
-    ids = set()
-    for f in (root / 'index' / 'texts').glob('*.json'):
-        ids.update(json.loads(f.read_text()))
-    out = []
-    for book in sorted(ids):
-        t = book[-3:]
-        for top in ('Work', 'Book'):
-            d = root / top / t[0] / t[1] / t[2] / book / 'default'
-            if d.is_dir():
-                out.append((book, str(d)))
-                break
-    return out
 
 
 _PLAIN = _EXACT = _NEAR = _TERMS = None
@@ -61,17 +47,17 @@ def _init(plain, exact, near, terms=()):
 
 
 def scan_book(arg):
-    book, d = arg
+    loader, unit = arg
+    rec = loader.load(unit)
+    book = rec.id
     plain = collections.Counter()
     exact = collections.Counter()
     near = []
     terms = collections.Counter()
     n_pass = n_chars = n_ch = n_bytes = 0
-    for f in sorted(Path(d).glob('*.md')):
-        data = f.read_bytes()
-        n_bytes += len(data)
+    n_bytes = rec.source_bytes
+    for ch, md in rec.chapters:
         n_ch += 1
-        md = g.read_chapter(data)
         for seq, s, e, label, raw in g.chapter_passages(md):
             o, n, _ = g.stream(raw)
             os_, ns = ''.join(o), ''.join(n)
@@ -85,7 +71,7 @@ def scan_book(arg):
                     exact[k] += 1
             for k, rx in _NEAR:
                 if rx.search(ns):
-                    near.append((k, g.format_ref(book, 'default', f.stem, seq)))
+                    near.append((k, g.format_ref(book, rec.edition, ch, seq, ns=loader.namespace)))
             for qid, q in _TERMS:
                 if g.match_streams(os_, ns, q):
                     terms[qid] += 1
@@ -94,11 +80,17 @@ def scan_book(arg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--text-root', required=True, type=Path)
-    ap.add_argument('--commit', required=True)
+    ap.add_argument('--text-root', type=Path, help='guji 装载器：book-text 检出')
+    ap.add_argument('--jsonl', type=Path, help='改用 jsonl 装载器（别的语料；S7 找原典不跑）')
+    ap.add_argument('--namespace', help='jsonl 语料的标识前缀，默认取文件名')
+    ap.add_argument('--commit', default='')
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--dataset', type=Path, default=HERE, help='数据目录（默认本仓 dataset/；测试时指向临时目录）')
     a = ap.parse_args()
+    if bool(a.text_root) == bool(a.jsonl):
+        ap.error('--text-root 与 --jsonl 给且只给一个')
+    if a.text_root and not a.commit:
+        ap.error('--text-root 要同时给 --commit')
     global D, SUITES
     D, SUITES = a.dataset, a.dataset / 'suites'
 
@@ -107,7 +99,7 @@ def main():
     s3 = load_jsonl(SUITES / 'S3-near/queries.jsonl')
     s2 = load_jsonl(SUITES / 'S2-variants/groups.jsonl')
     s7p = SUITES / 'S7-source/queries.jsonl'
-    s7 = load_jsonl(s7p) if s7p.exists() else []
+    s7 = load_jsonl(s7p) if s7p.exists() and a.text_root else []   # 找原典是针对本库书目的
     s8p = SUITES / 'S8-terms/queries.jsonl'
     s8 = load_jsonl(s8p) if s8p.exists() else []
     s8_q = [(q['id'], g.parse_query(q['q'], q['mode'])) for q in s8]
@@ -133,7 +125,8 @@ def main():
         assert pq_.near_active, q
         nq.setdefault(pq_.norm, []).append(q['id'])
 
-    books = book_dirs(a.text_root)
+    loader = GujiLoader(a.text_root, a.commit) if a.text_root else JsonlLoader(a.jsonl, namespace=a.namespace)
+    books = [(loader, u) for u in loader.units()]
     t0 = time.time()
     plain_t = collections.defaultdict(dict)
     exact_t = collections.defaultdict(dict)
@@ -200,9 +193,11 @@ def main():
             rows += [(q, b, c) for b, c in sorted(plain_t.get(s2_norm[q], {}).items())]
     tsv(SUITES / 'S2-variants/counts.tsv', ['query', 'book_id', 'passages'], rows)
 
-    corpus = {'snapshot': f'book-text@{a.commit[:7]}', 'commit': a.commit, 'edition': 'default',
+    corpus = {'snapshot': loader.snapshot(), 'commit': a.commit, 'edition': 'default',
               'normalizer': g.charmap_version(), 'spec': '0.4.0', **dict(stats),
               'book_list': 'index/texts/*.json 的全部键，有 default 目录的才算', 'seconds': round(time.time() - t0)}
+    if a.jsonl:
+        corpus.update(commit=None, namespace=loader.namespace, book_list=f'{a.jsonl.name} 的全部行')
     (D / 'corpus').mkdir(exist_ok=True)
     (D / 'corpus/corpus.json').write_text(json.dumps(corpus, ensure_ascii=False, indent=2) + '\n')
     print('DONE', json.dumps(corpus, ensure_ascii=False))

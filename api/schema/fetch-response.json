@@ -37,6 +37,9 @@
         "null"
       ]
     },
+    "path": {
+      "$ref": "defs.json#/$defs/path"
+    },
     "text": {
       "type": "string",
       "minLength": 1

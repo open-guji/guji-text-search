@@ -16,6 +16,10 @@
     "edition": {
       "$ref": "defs.json#/$defs/edition"
     },
+    "book": {
+      "$ref": "defs.json#/$defs/bookinfo",
+      "description": "这部书的书目（0.10.0；引擎有书目时才出）"
+    },
     "chapters": {
       "type": "array",
       "items": {

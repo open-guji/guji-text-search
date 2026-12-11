@@ -84,8 +84,9 @@ def test_s7_source():
     qrels = {}
     for r in tsv(S / 'S7-source/qrels.tsv'):
         assert r['query_id'] in ids and int(r['grade']) > 0
-        qrels.setdefault(r['query_id'], set()).add(r['book_id'])
-        assert hits[(r['query_id'], r['book_id'])] > 0     # 原典里确有这句
+        if int(r['grade']) >= 2:
+            qrels.setdefault(r['query_id'], set()).add(r['book_id'])
+        assert hits[(r['query_id'], r['book_id'])] > 0     # 原典（及 grade 1 的别本）里确有这句
     for q in qs:
         assert q['mode'] == 'plain' and not g.parse_query(q['q'], 'plain').truncated
         assert qrels[q['id']] == set(q['work_ids'])

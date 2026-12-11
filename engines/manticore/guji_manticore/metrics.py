@@ -110,3 +110,50 @@ def host_stats(path):
     except (OSError, AttributeError):
         out['load_1m'] = None
     return out
+
+
+def _rss_mb(pid='self'):
+    try:
+        with open(f'/proc/{pid}/status') as f:
+            for line in f:
+                if line.startswith('VmRSS:'):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def _dir_mb(p):
+    total = 0
+    for root, _dirs, files in os.walk(p):
+        for n in files:
+            try:
+                total += os.path.getsize(os.path.join(root, n))
+            except OSError:
+                pass
+    return total // 1048576
+
+
+def process_stats(data_dir):
+    """本服务与 searchd 的常驻内存、数据目录各部分大小（给 /v1/health 与 S6 报告）。读不到的项给 None。"""
+    searchd = None
+    try:
+        for pid in os.listdir('/proc'):
+            if pid.isdigit():
+                try:
+                    with open(f'/proc/{pid}/comm') as f:
+                        if f.read().strip() == 'searchd':
+                            r = _rss_mb(pid)
+                            searchd = (searchd or 0) + (r or 0)
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    data = {}
+    for name in ('store.sqlite', 'rt', 'plain'):
+        p = os.path.join(str(data_dir), name)
+        if os.path.isdir(p):
+            data[name] = _dir_mb(p)
+        elif os.path.exists(p):
+            data[name] = os.path.getsize(p) // 1048576
+    return {'http_rss_mb': _rss_mb(), 'searchd_rss_mb': searchd}, data

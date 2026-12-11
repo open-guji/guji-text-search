@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from .engine import Engine
 from .limits import Limiter, Policy, Rejected, cost_of
-from .metrics import Metrics, host_stats
+from .metrics import Metrics, host_stats, process_stats
 
 
 SLOW_MS = 2000
@@ -149,11 +149,18 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
         def _health(self):
             """详细自检（要令牌）：searchd、索引完整性、排队、近 5 分钟请求与延迟、主机资源。ok = searchd 通且索引完整。"""
             h = engine.health()
+            proc, data_mb = process_stats(data_dir)
+            h['data_mb'] = data_mb
+            try:
+                h['build_seconds'] = json.loads((data_dir / 'build.json').read_text())
+            except (OSError, ValueError):
+                h['build_seconds'] = None
             with lock:
                 w = waiting[0]
             queue_info = {'waiting': w, 'queue_max': queue, 'concurrency': concurrency}
             return 200, {'ok': h['searchd'] == 'ok' and h['index_complete'], 'versions': engine.versions(),
-                         'index': h, 'queue': queue_info, 'requests': metrics.snapshot(), 'host': host_stats(data_dir)}
+                         'index': h, 'queue': queue_info, 'requests': metrics.snapshot(), 'host': host_stats(data_dir),
+                         'process': proc}
 
         def do_GET(self):
             u = urlsplit(self.path)

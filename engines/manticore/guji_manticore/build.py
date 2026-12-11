@@ -192,14 +192,28 @@ def main(argv=None):
     data = a.data.resolve()
     if a.step == 'tsv':
         return tsv(data)
-    if a.step in ('all', 'store'):
-        build_store(a.text_root, a.commit, data, a.jobs)
-    if a.step in ('all', 'conf'):
-        write_conf(data, a.port)
-    if a.step in ('all', 'index'):
-        build_index(data, a.bin)
-    if a.step in ('all', 'attach'):
-        attach(data, a.bin, a.port)
+    steps = [('store', lambda: build_store(a.text_root, a.commit, data, a.jobs)), ('conf', lambda: write_conf(data, a.port)),
+             ('index', lambda: build_index(data, a.bin)), ('attach', lambda: attach(data, a.bin, a.port))]
+    for name, run in steps:
+        if a.step in ('all', name):
+            t = time.time()
+            run()
+            record_seconds(data, name, time.time() - t)
+
+
+BUILD_FILE = 'build.json'
+
+
+def record_seconds(data, step, seconds):
+    """各步建库耗时记进 DATA/build.json（/v1/health 与 S6 报告读它）。"""
+    f = data / BUILD_FILE
+    try:
+        d = json.loads(f.read_text())
+    except (OSError, ValueError):
+        d = {}
+    d[step] = round(seconds)
+    d['total'] = sum(v for k, v in d.items() if k in ('store', 'conf', 'index', 'attach'))
+    f.write_text(json.dumps(d))
 
 
 if __name__ == '__main__':

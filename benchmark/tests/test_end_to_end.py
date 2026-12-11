@@ -51,7 +51,7 @@ def dataset(tmp_path_factory):
 
 def run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S6,S8'):
     out = tmp_path / 'r.json'
-    code = main(['--url', url, '--dataset', str(ds), '--suites', suites, '--out', str(out)])
+    code = main(['--url', url, '--dataset', str(ds), '--suites', suites, '--out', str(out), '--load-seconds', '0.5'])
     return code, json.loads(out.read_text())
 
 
@@ -65,6 +65,10 @@ def test_reference_engine_reaches_l3(dataset, tmp_path):
     bad = {k: [r for r in v.get('rows', []) if not r['ok']][:3] for k, v in rep['suites'].items() if not v['ok']}
     assert bad == {}
     assert rep['level'] == 'L3' and rep['corpus_match'] and code == 0
+    s6 = rep['suites']['S6-perf']
+    assert [r['concurrency'] for r in s6['load']] == [1, 2, 4] and all(r['searches'] > 0 for r in s6['load'])
+    assert any(c['id'] == 'CBDB11' and c['status'] == 200 for c in s6['cold'])   # 「舉人 -知縣」
+    assert all('warm_ms' in c for c in s6['cold']) and s6['resources_before'] is None   # 参考引擎没有 /v1/health
 
 
 class Broken(NaiveIndex):

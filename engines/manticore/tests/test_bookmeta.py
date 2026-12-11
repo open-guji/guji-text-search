@@ -7,16 +7,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from guji_manticore import bookmeta  # noqa: E402
 
 
-def test_earlier_period_beats_more_hits():
+def test_earlier_beats_more_hits():
     meta = {'old': (0, None), 'late': (10, None)}
     assert bookmeta.origin_score(meta, 'old', 1) > bookmeta.origin_score(meta, 'late', 500)
 
 
-def test_same_period_more_hits_then_earlier_author():
-    meta = {'a': (1, 80), 'b': (1, 90), 'c': (1, None)}
-    assert bookmeta.origin_score(meta, 'a', 1) > bookmeta.origin_score(meta, 'b', 1)
+def test_author_year_beats_period_and_missing_is_not_zero():
+    meta = {'a': (7, 1090), 'b': (7, 1155), 'c': (7, None), 'u': (None, None)}
+    assert bookmeta.origin_score(meta, 'a', 1) > bookmeta.origin_score(meta, 'b', 1)        # 同代作者年早者先
+    assert bookmeta.book_year(meta, 'c') == 1100 and bookmeta.book_year(meta, 'u') == bookmeta.UNKNOWN_YEAR
+    assert bookmeta.origin_score(meta, 'a', 1) > bookmeta.origin_score(meta, 'zzz', 1)       # 书不在表里按未知算，不当 0 年
     assert bookmeta.origin_score(meta, 'a', 5) > bookmeta.origin_score(meta, 'a', 1)
-    assert bookmeta.origin_score(meta, 'zzz', 1) == bookmeta.origin_score({'zzz': (None, None)}, 'zzz', 1)
 
 
 def test_build_from_book_index(tmp_path):

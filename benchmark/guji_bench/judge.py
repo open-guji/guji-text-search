@@ -49,24 +49,28 @@ def passage_ids(client, q, mode):
 
 # ---------- S7：找原典（排序，只出数字不判过） ----------
 def suite_source(client, ds, progress=print, k=10, rank_mode=None):
-    """每句名句搜一次（plain、按书分组、取前 k 本书），看原典（qrels 里 grade>0 的书）排第几。
+    """每句名句搜一次（plain、按书分组、取前 k 本书），看原典作品（qrels 里 grade 2 的书）排第几；同作品注本／别本（grade 1）另算一个宽松的 mrr_any。
     MRR@k、R@1、R@k；注疏转引排在原典前面就是扣分（排名往后）。引擎排序是自己定的，所以本套件只出数字，不参与等级。"""
     ds = Path(ds)
     qrels = collections.defaultdict(set)
+    qrels_any = collections.defaultdict(set)   # 含 grade 1（同作品注本／别本）
     for r in tsv(ds / 'suites/S7-source/qrels.tsv'):
-        if int(r['grade']) > 0:
+        qrels_any[r['query_id']].add(r['book_id'])
+        if int(r['grade']) >= 2:
             qrels[r['query_id']].add(r['book_id'])
     queries = jl(ds / 'suites/S7-source/queries.jsonl')
-    ranks, rows, errors = [], [], []
+    ranks, any_ranks, rows, errors = [], [], [], []
     for q in queries:
         status, body, _ = client.search(**{'q': q['q'], 'mode': 'plain', 'group': 'book', 'limit': k, 'per_book': 1, **({'rank': rank_mode} if rank_mode else {})})
         if status != 200:
             errors.append({'id': q['id'], 'q': q['q'], 'error': _err(status, body)})
             ranks.append(None)
+            any_ranks.append(None)
             continue
         order = [g['book_id'] for g in body['groups']][:k]
         rank = next((i + 1 for i, b in enumerate(order) if b in qrels[q['id']]), None)
         ranks.append(rank)
+        any_ranks.append(next((i + 1 for i, b in enumerate(order) if b in qrels_any[q['id']]), None))
         if rank != 1:
             rows.append({'id': q['id'], 'q': q['q'], 'source': q['source'], 'rank': rank, 'top3': order[:3]})
     n = len(queries)
@@ -75,6 +79,7 @@ def suite_source(client, ds, progress=print, k=10, rank_mode=None):
            f'mrr@{k}': round(sum(rr) / n, 4) if n else None,
            'r@1': round(sum(1 for r in ranks if r == 1) / n, 4) if n else None,
            f'r@{k}': round(sum(1 for r in ranks if r) / n, 4) if n else None,
+           f'mrr_any@{k}': round(sum(1 / r if r else 0.0 for r in any_ranks) / n, 4) if n else None,
            'not_first': rows, 'errors': errors}
     if rank_mode:
         out['rank'] = rank_mode

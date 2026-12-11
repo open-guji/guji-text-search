@@ -49,7 +49,7 @@ def dataset(tmp_path_factory):
     return ds
 
 
-def run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S6'):
+def run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S6,S8'):
     out = tmp_path / 'r.json'
     code = main(['--url', url, '--dataset', str(ds), '--suites', suites, '--out', str(out)])
     return code, json.loads(out.read_text())
@@ -85,7 +85,7 @@ class Broken(NaiveIndex):
 def test_broken_engine_is_caught(dataset, tmp_path):
     srv, url = start_background(Broken(FIXTURE, snapshot='book-text@fixture'))
     try:
-        code, rep = run(url, dataset, tmp_path, suites='S1,S2,S3,S4,S5')
+        code, rep = run(url, dataset, tmp_path, suites='S1,S2,S3,S4,S5,S8')
     finally:
         srv.shutdown()
     s = rep['suites']

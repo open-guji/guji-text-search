@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.4.0（2026-12-11）
+查询语法：多短语 AND、引号短语、`-` 排除（与 CBDB 全文搜索 API 的 `q` 相同）。参考实现新增 `Term`、`split_terms`、`match_streams`；`Query.terms`。含空白的查询语义改变，见 `spec.md` §3.1。新样例 `examples/search-terms.json`。
+
 ## 0.3.1（2026-12-06）
 书 id 放宽为 8–16 位（语料里有 10 位 id 的书）。
 

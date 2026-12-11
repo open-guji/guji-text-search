@@ -11,10 +11,11 @@ suites/
   S4-exact/              queries.jsonl（20 条，id 与 S1 同一串查询的 plain 版对应）＋ truth.tsv（同 S1 格式）
   S5-behavior/           cases.jsonl：接口行为用例（报错、截断、游标、版本回显、Schema）
   S6-perf/               plan.json：冷/热查询清单、时间预算、限内存档位
+  S8-terms/              queries.jsonl（31 条多短语：AND、-排除、引号；plain 27 条、exact 4 条，api 0.4.0）＋ truth.tsv（同 S1 格式）
   S7-source/             找原典（排序）：queries.jsonl（41 句名句）＋ qrels.tsv（原典书，TREC 格式）＋ hits.tsv（各书命中段数，含难负例）；只出 MRR@10／R@1，不参与等级
 tools/
   import_legacy.py       把 legacy/ 里 10 月的材料转成上面的查询文件（已跑过）
-  gen_truth.py           全库穷举扫描，生成 S1/S3/S4 真值、S7 的 hits／qrels、S2 计数和 corpus.json
+  gen_truth.py           全库穷举扫描，生成 S1/S3/S4/S8 真值、S7 的 hits／qrels、S2 计数和 corpus.json
   compare_legacy.py      新真值与 10 月旧真值对拍
 legacy/                  原样保留的 10 月材料与旧真值（只供对拍）
 ```

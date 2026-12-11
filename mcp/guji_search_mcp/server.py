@@ -115,7 +115,7 @@ def build(backend):
               structured_output=True)
     def search(query: str, mode: Literal['plain', 'exact', 'near'] = 'plain', books: list[str] | None = None,
                limit: int = 10, cursor: str | None = None) -> SearchOutput:
-        """query：原文里的字（≤64 字）。books：只在这些书 id 里搜。limit：每页条数 1–50。cursor：上一页给的 next_cursor。"""
+        """query：原文里的字（每个短语 ≤64 字）。空格分隔的几个短语须同时出现，"…" 括起来算一个短语，前加 - 表示排除（near 只收一个短语）。books：只在这些书 id 里搜。limit：每页条数 1–50。cursor：上一页给的 next_cursor。"""
         limit = max(1, min(50, int(limit)))
         b = backend.get('/v1/search', {'q': query, 'mode': mode, 'group': 'none', 'limit': limit, 'cursor': cursor,
                                        'books': ','.join(books) if books else None})

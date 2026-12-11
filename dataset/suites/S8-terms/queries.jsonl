@@ -1,0 +1,31 @@
+{"id": "T01", "q": "孔子 孟子", "mode": "plain", "kind": "and", "source": "handwritten", "note": "两个人名 AND"}
+{"id": "T02", "q": "孔子 -孟子", "mode": "plain", "kind": "not", "source": "handwritten", "note": "排除"}
+{"id": "T03", "q": "舉人 知縣", "mode": "plain", "kind": "and", "source": "handwritten", "note": "CBDB BENCHMARK 的查询"}
+{"id": "T04", "q": "舉人 -知縣", "mode": "plain", "kind": "not", "source": "handwritten", "note": "CBDB BENCHMARK 的查询"}
+{"id": "T05", "q": "學而 時習之", "mode": "plain", "kind": "and", "source": "handwritten", "note": "0.3 里是一个短语，0.4 起是两个短语 AND"}
+{"id": "T06", "q": "\"學而時習之\"", "mode": "plain", "kind": "quoted", "source": "handwritten", "note": "引号短语，应与 S1 X01 相同"}
+{"id": "T07", "q": "“学而时习之”", "mode": "plain", "kind": "quoted", "source": "handwritten", "note": "全角引号、简体，应与 S1 X00 相同"}
+{"id": "T08", "q": "+諸葛亮 +劉備", "mode": "plain", "kind": "and", "source": "handwritten", "note": "+ 与不写相同"}
+{"id": "T09", "q": "诸葛亮 刘备", "mode": "plain", "kind": "and", "source": "handwritten", "note": "简体，应与 T08 相同"}
+{"id": "T10", "q": "曹操 -劉備", "mode": "plain", "kind": "not", "source": "handwritten", "note": ""}
+{"id": "T11", "q": "李白 杜甫", "mode": "plain", "kind": "and", "source": "handwritten", "note": ""}
+{"id": "T12", "q": "蘇軾 -黃庭堅", "mode": "plain", "kind": "not", "source": "handwritten", "note": ""}
+{"id": "T13", "q": "仁 義", "mode": "plain", "kind": "and", "source": "handwritten", "note": "两个高频单字 AND"}
+{"id": "T14", "q": "仁 -義", "mode": "plain", "kind": "not", "source": "handwritten", "note": "高频单字排除"}
+{"id": "T15", "q": "天 地 玄 黃 宇 宙 洪 荒", "mode": "plain", "kind": "and", "source": "handwritten", "note": "8 个短语（上限）"}
+{"id": "T16", "q": "王安石 司馬光", "mode": "plain", "kind": "and", "source": "handwritten", "note": ""}
+{"id": "T17", "q": "周公 -孔子 -孟子", "mode": "plain", "kind": "not", "source": "handwritten", "note": "两个排除"}
+{"id": "T18", "q": "史記 漢書 後漢書", "mode": "plain", "kind": "and", "source": "handwritten", "note": "三个短语，其中一个包含另一个"}
+{"id": "T19", "q": "春秋 左傳 -公羊", "mode": "plain", "kind": "not", "source": "handwritten", "note": ""}
+{"id": "T20", "q": "陶淵明 菊", "mode": "plain", "kind": "and", "source": "handwritten", "note": "短语加单字"}
+{"id": "T21", "q": "道可道 -非常道", "mode": "plain", "kind": "not", "source": "handwritten", "note": ""}
+{"id": "T22", "q": "子曰 學而 -有朋", "mode": "plain", "kind": "not", "source": "handwritten", "note": ""}
+{"id": "T23", "q": "孔子 孔子", "mode": "plain", "kind": "dedupe", "source": "handwritten", "note": "重复短语只算一次，应与 S1 Q001 相同"}
+{"id": "T24", "q": "不存在的測試字符串甲乙丙丁 孔子", "mode": "plain", "kind": "and", "source": "handwritten", "note": "应为 0"}
+{"id": "T25", "q": "學-而", "mode": "plain", "kind": "punct", "source": "handwritten", "note": "词中的 - 是标点，等于「學而」"}
+{"id": "T26", "q": "孔子 ，。", "mode": "plain", "kind": "punct", "source": "handwritten", "note": "无可检索字的片段忽略，应与 S1 Q001 相同"}
+{"id": "T27", "q": "爲政 以德", "mode": "exact", "kind": "and", "source": "handwritten", "note": "exact 多短语"}
+{"id": "T28", "q": "為政 -爲政", "mode": "exact", "kind": "not", "source": "handwritten", "note": "exact 下排除只认原字形"}
+{"id": "T29", "q": "書籍 -书籍", "mode": "exact", "kind": "not", "source": "handwritten", "note": "exact 下排除只认原字形"}
+{"id": "T30", "q": "學而 -学而", "mode": "exact", "kind": "not", "source": "handwritten", "note": "exact 下排除只认原字形"}
+{"id": "T31", "q": "孔子 孟子", "mode": "exact", "kind": "and", "source": "handwritten", "note": "应不多于 T01"}

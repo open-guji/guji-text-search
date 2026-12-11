@@ -12,3 +12,7 @@
 {"id": "B12", "name": "fetch 引文标识找回命中", "path": "/v1/fetch", "params": {"id": "$first_match_ref", "context": 1}, "expect": {"status": 200, "match.text_equals_quote": true}}
 {"id": "B13", "name": "fetch 不存在报 not_found", "path": "/v1/fetch", "params": {"id": "guji:zzzzzzzzzzzz.default:001.0"}, "expect": {"status": 404, "error": "not_found"}}
 {"id": "B14", "name": "所有成功响应符合 Schema", "path": "*", "params": {}, "expect": {"schema_valid": true}}
+{"id": "B15", "name": "只有排除短语报 bad_query（0.4.0）", "path": "/v1/search", "params": {"q": "-孔子"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B16", "name": "超过 8 个短语报 bad_query（0.4.0）", "path": "/v1/search", "params": {"q": "一 二 三 四 五 六 七 八 九"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B17", "name": "near 多短语报 bad_query（0.4.0）", "path": "/v1/search", "params": {"q": "學而 時習之", "mode": "near"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B18", "name": "引号短语与不加引号相同（0.4.0）", "path": "/v1/search", "params": {"q": "\"學而時習之\""}, "expect": {"status": 200, "same_total_as": {"q": "學而時習之", "mode": "plain"}}}

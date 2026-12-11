@@ -24,7 +24,7 @@ from . import __version__, bookmeta, tokens
 from .searchd import SqlError, SqlTimeout, sql
 from .store import Store
 
-SPEC = '0.3.1'
+SPEC = '0.4.0'
 BATCH = 4096
 VERIFIED_CACHE = 128   # 复核结果缓存条数（只存 [(id, book_no)]，按最近使用淘汰；索引换了要重启服务）
 
@@ -96,7 +96,7 @@ class Engine:
         """[(book_no, n)]：按段数降序、书号升序。"""
         n = max(1, self.nbooks)
         rows = self._sql(f'SELECT book, count(*) AS n FROM {self.table} WHERE '
-                         f'{self._where(tokens.expression(query.norm), book_filter)} '
+                         f'{self._where(tokens.query_expression(query), book_filter)} '
                          f'GROUP BY book ORDER BY n DESC, book ASC LIMIT {n} '
                          f'OPTION max_matches={n}, ranker=none, accurate_aggregation=1')
         return [(r['book'], r['n']) for r in rows]
@@ -134,9 +134,12 @@ class Engine:
 
     def _verify_scan(self, query, book_filter, deadline):
         if query.mode == 'exact':
-            expr = tokens.expression(query.norm)
-            needle = query.orig
-            check = lambda raw, norm: needle in g.orig_text(raw)
+            expr = tokens.query_expression(query, with_excluded=False)
+            if query.single:
+                needle = query.orig
+                check = lambda raw, norm: needle in g.orig_text(raw)
+            else:
+                check = lambda raw, norm: g.match_streams(g.orig_text(raw), norm, query)
             cols = 'id, book_no, raw, norm'
         else:
             expr = tokens.near_expression(query.norm)
@@ -221,7 +224,7 @@ class Engine:
         def ids_for(book_no, start, k):
             if verified is not None:
                 return [i for i, b in verified if b == book_no][start:start + k]
-            rows = self._sql(f'SELECT id FROM {self.table} WHERE {self._where(tokens.expression(query.norm), {book_no})} '
+            rows = self._sql(f'SELECT id FROM {self.table} WHERE {self._where(tokens.query_expression(query), {book_no})} '
                              f'ORDER BY id ASC LIMIT {start}, {k} OPTION max_matches={start + k}, ranker=none')
             return [r['id'] for r in rows]
 

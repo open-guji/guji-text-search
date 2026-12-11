@@ -34,6 +34,8 @@ python dataset/tools/gen_truth.py --text-root book-text --commit c76c233eda8aa3b
 python dataset/tools/compare_legacy.py
 ```
 
+换别的语料（规范 0.7.0）：`python dataset/tools/gen_truth.py --jsonl books.jsonl --namespace cbdb-demo --dataset 另一个目录`。一行一部书，CBDB 格式也认；S7 找原典针对本库书目，不跑；S2 里「应不同」的组若在这套语料上真值本来就相同，跑分时不计分。真值别写回本仓 `dataset/`。
+
 ## 口径
 - 真值只对 `corpus/corpus.json` 写明的快照和归一表有效。换快照或改归一表，打新标签 `dataset-<年>.<月>`。
 - S1、S3、S4 的真值与被测引擎共用同一张归一表，只能证明召回与复核没错，**不能证明归一表本身对**；归一表对不对靠 S2 成组用例单独审。

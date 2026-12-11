@@ -1,0 +1,88 @@
+{
+  "request": {
+    "path": "/v1/search",
+    "params": {
+      "q": "學而",
+      "target": "headings"
+    }
+  },
+  "status": 200,
+  "response": {
+    "query": {
+      "q": "學而",
+      "mode": "plain",
+      "normalized": "学而",
+      "truncated": false,
+      "near_active": false,
+      "target": "headings"
+    },
+    "total": {
+      "passages": 1,
+      "books": 1,
+      "capped": false
+    },
+    "groups": [
+      {
+        "book_id": "d59df01avcw0",
+        "hit_count": 1,
+        "group_capped": false,
+        "hits": [
+          {
+            "id": "guji:d59df01avcw0.default:001.0",
+            "book_id": "d59df01avcw0",
+            "chapter": "001",
+            "seq": 0,
+            "label": "學而第一",
+            "path": [
+              "學而第一"
+            ],
+            "length": 7,
+            "matches": [
+              {
+                "start": 2,
+                "end": 4,
+                "ref": "guji:d59df01avcw0.default:001.0@學而[1]"
+              }
+            ],
+            "snippet": "# <mark>學而</mark>第一\n",
+            "section": {
+              "level": 1,
+              "title": "學而第一",
+              "path": [
+                "學而第一"
+              ],
+              "first": "guji:d59df01avcw0.default:001.0",
+              "last": "guji:d59df01avcw0.default:001.1",
+              "passages": 2
+            }
+          }
+        ]
+      }
+    ],
+    "next_cursor": null,
+    "catalog": [],
+    "books": {
+      "d59df01avcw0": {
+        "title": "論語",
+        "authors": [
+          {
+            "name": "孔子弟子",
+            "role": "撰"
+          }
+        ],
+        "edition_label": "維基文庫",
+        "script": "繁体",
+        "period": "pre-qin",
+        "year": -479
+      }
+    },
+    "diagnostics": [],
+    "versions": {
+      "spec": "0.10.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@66e5a872",
+      "bookmeta": "book-index@fixture"
+    }
+  }
+}

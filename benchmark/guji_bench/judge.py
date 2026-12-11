@@ -149,8 +149,16 @@ def suite_near(client, ds, progress=print):
 
 # ---------- S2：成组相同 / 不同 ----------
 def suite_groups(client, ds, progress=print):
+    # 真值计数（gen_truth 写的 counts.tsv）：换了语料、一组里各句在这套语料上本来就一样多时，「不同」无从判，不计分
+    truth = collections.defaultdict(lambda: [0, 0])
+    cp = ds / 'suites/S2-variants/counts.tsv'
+    if cp.exists():
+        for r in tsv(cp):
+            truth[r['query']][0] += int(r['passages'])
+            truth[r['query']][1] += 1
     rows = []
     for g in jl(ds / 'suites/S2-variants/groups.jsonl'):
+        moot = cp.exists() and g['expect'] == 'differ' and len({tuple(truth[q]) for q in g['queries']}) == 1
         vals, err = [], None
         for q in g['queries']:
             status, body, _ = client.search(q=q, mode=g['mode'], limit=1)
@@ -165,7 +173,8 @@ def suite_groups(client, ds, progress=print):
         else:
             ok = len({v[:2] for v in vals}) > 1
         rows.append({'id': g['id'], 'name': g['name'], 'expect': g['expect'], 'status': g['status'],
-                     'scored': g['status'] == 'ok', 'ok': ok, 'values': vals, 'error': err})
+                     'scored': g['status'] == 'ok' and not moot, 'ok': ok, 'values': vals, 'error': err,
+                     **({'moot': '本语料里各句真值相同'} if moot else {})})
     scored = [r for r in rows if r['scored']]
     return {'suite': 'S2-variants', 'scored': len(scored), 'passed': sum(r['ok'] for r in scored),
             'ok': all(r['ok'] for r in scored), 'rows': rows}
@@ -180,7 +189,7 @@ def suite_behavior(client, ds, corpus, schema_failures, progress=print):
     rows = []
     first_ref = None
     st0, caps, _ = client.get('/v1/capabilities')
-    has_filters = bool(st0 == 200 and caps.get('filters'))
+    has_filters = bool(st0 == 200 and 'period' in (caps.get('filters') or []))   # period／year 筛选（0.5.0）
     for c in cases:
         e, p = c['expect'], dict(c['params'])
         if e.get('needs_filters') and not has_filters:

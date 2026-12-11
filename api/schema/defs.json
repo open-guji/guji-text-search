@@ -5,7 +5,7 @@
   "$defs": {
     "book_id": {
       "type": "string",
-      "pattern": "^[0-9a-z]{8,16}$"
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
     },
     "edition": {
       "type": "string",
@@ -18,15 +18,15 @@
     "ref": {
       "type": "string",
       "description": "稳定标识，见 spec.md §2",
-      "pattern": "^guji:[0-9a-z]{8,16}\\.[A-Za-z0-9_-]{1,32}(:[A-Za-z0-9_-]{1,64}(\\.(0|[1-9][0-9]{0,6}))?)?(@[^\\[\\]]{1,256}\\[[1-9][0-9]{0,5}\\])?$"
+      "pattern": "^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9_-]{1,32}(:[A-Za-z0-9_-]{1,64}(\\.(0|[1-9][0-9]{0,6}))?)?(@[^\\[\\]]{1,256}\\[[1-9][0-9]{0,5}\\])?$"
     },
     "passage_ref": {
       "type": "string",
-      "pattern": "^guji:[0-9a-z]{8,16}\\.[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,64}\\.(0|[1-9][0-9]{0,6})$"
+      "pattern": "^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,64}\\.(0|[1-9][0-9]{0,6})$"
     },
     "quote_ref": {
       "type": "string",
-      "pattern": "^guji:[0-9a-z]{8,16}\\.[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,64}\\.(0|[1-9][0-9]{0,6})@[^\\[\\]]{1,256}\\[[1-9][0-9]{0,5}\\]$"
+      "pattern": "^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{1,64}\\.(0|[1-9][0-9]{0,6})@[^\\[\\]]{1,256}\\[[1-9][0-9]{0,5}\\]$"
     },
     "mode": {
       "enum": [
@@ -126,6 +126,63 @@
         "modern"
       ],
       "description": "时代键（成书时代，12 值时代轴，见 reference/guji_search_ref/bookmeta.py）"
+    },
+    "bookinfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "一部书的书目（0.8.0），没有的项不出",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "edition_label": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "quality": {
+          "type": "string"
+        },
+        "period": {
+          "$ref": "#/$defs/period"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "dynasty": {
+          "type": "string"
+        }
+      }
+    },
+    "path": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "从章到本段所属标题的标题链（0.9.0）；章首不是标题时第一项是章号"
     }
   }
 }

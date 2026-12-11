@@ -141,3 +141,28 @@ def test_wrong_filter_is_caught(dataset, tmp_path):
         srv.shutdown()
     rows = {r['id']: r for r in rep['suites']['S5-behavior']['rows']}
     assert not rows['B22']['ok'] and rows['B23']['ok'] and code == 1
+
+
+def test_jsonl_corpus_end_to_end(tmp_path):
+    """换文本（规范 0.7.0）：CBDB 格式 jsonl 经装载器生成真值、起参考引擎，标识带自己的命名空间，跑分达 L3。"""
+    from guji_search_ref.loaders import corpus_dict
+    from guji_search_ref.loaders.jsonl import JsonlLoader
+    src = ROOT / 'api/tests/fixtures/cbdb-demo.jsonl'
+    ds = tmp_path / 'dataset'
+    shutil.copytree(ROOT / 'dataset/suites', ds / 'suites',
+                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'hits.tsv', 'qrels.tsv'))
+    subprocess.run([sys.executable, str(ROOT / 'dataset/tools/gen_truth.py'), '--jsonl', str(src),
+                    '--namespace', 'cbdb-demo', '--jobs', '1', '--dataset', str(ds)], check=True, capture_output=True)
+    corpus = json.loads((ds / 'corpus/corpus.json').read_text())
+    assert corpus['books'] == 3 and corpus['namespace'] == 'cbdb-demo' and corpus['snapshot'].startswith('jsonl:cbdb-demo@')
+    truth = (ds / 'suites/S1-plain/truth.tsv').read_text()
+    assert '\tlunyu\t' in truth and '\tGz_A1\t' in truth
+    ld = JsonlLoader(src, namespace='cbdb-demo')
+    srv, url = start_background(NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace))
+    try:
+        code, rep = run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S8')
+    finally:
+        srv.shutdown()
+    bad = {k: [r for r in v.get('rows', []) if not r['ok']][:3] for k, v in rep['suites'].items() if not v['ok']}
+    assert bad == {} and rep['schema_failures'] == []
+    assert rep['level'] == 'L3' and rep['corpus_match'] and code == 0

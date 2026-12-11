@@ -27,11 +27,10 @@ GZ = [{'id': 'A1', 'title': '江南通志', 'author': '尹繼善', 'period': '�
 def gw(tmp_path_factory):
     tmp = tmp_path_factory.mktemp('gw')
     srv, url = start_background(NaiveIndex(json.loads((FIX / 'corpus.json').read_text()), snapshot='fixture',
-                                           bookmeta=json.loads((FIX / 'book_meta.json').read_text())))
-    titles = tmp / 'titles.json'
-    titles.write_text(json.dumps({'d59df01avcw0': '論語'}, ensure_ascii=False))
-    guji = build_source({'type': 'guji_cbdb_compat.source:GujiSource', 'url': url, 'titles': str(titles),
-                         'bookmeta': str(FIX / 'book_meta.json')})
+                                           bookmeta=json.loads((FIX / 'book_meta.json').read_text()),
+                                           bookinfo=json.loads((FIX / 'bookinfo.json').read_text())))
+    # 上游有书目（0.8.0）：不再要 titles.json、book_meta.json
+    guji = build_source({'type': 'guji_cbdb_compat.source:GujiSource', 'url': url})
     data = tmp / 'gz.jsonl'
     data.write_text('\n'.join(json.dumps(b, ensure_ascii=False) for b in GZ), encoding='utf-8')
     gz = JsonlSource(SourceInfo('gz', {'en': 'Test gazetteers', 'zh-Hant': '測試方志'}, {'en': 'demo'}, []),
@@ -44,14 +43,25 @@ def gw(tmp_path_factory):
 
 def test_guji_listed(gw):
     dbs = {d['name']: d for d in gw.get('/v1/databases').json()['databases']}
-    assert dbs['guji']['scopes'] == ['page'] and dbs['guji']['stats']['books'] == 2
+    assert dbs['guji']['scopes'] == ['book', 'section', 'page'] and dbs['guji']['stats']['books'] == 2
 
 
 def test_guji_alone(gw):
     b = gw.get('/v1/search', params={'q': '学而时习之', 'db': 'guji'}).json()   # 简体也查得到
-    assert set(b['groups']) == {'database', 'page'}
+    assert {'database', 'page'} <= set(b['groups'])
     p = b['groups']['page']
     assert p['total'] == 3 and p['hits'][0]['db'] == 'guji'
+    assert {h['meta']['book_title'] for h in p['hits']} == {'論語', '論語集注'}
+
+
+def test_book_and_section_scopes(gw):
+    b = gw.get('/v1/search', params={'q': '论语', 'db': 'guji', 'scope': 'book'}).json()['groups']['book']
+    assert [(h['id'], h['title']) for h in b['hits']] == [('d59df01avcw0', '論語'), ('d59df01bxyz1', '論語集注')]
+    assert b['hits'][0]['meta']['author'] == '孔子弟子' and b['hits'][1]['meta']['period'] == '南宋'
+    s = gw.get('/v1/search', params={'q': '學而', 'db': 'guji', 'scope': 'section'}).json()['groups']['section']
+    h = s['hits'][0]
+    assert s['total'] == 1 and h['type'] == 'section' and h['title'] == '學而第一'
+    assert h['meta']['start_page'] == '001.0' and h['meta']['end_page'] == '001.1' and h['meta']['book_title'] == '論語'
 
 
 def test_merged_with_local_source(gw):

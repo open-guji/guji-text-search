@@ -1,5 +1,20 @@
 # api 变更记录
 
+## 0.10.0（2026-12-11）
+`list` 响应带 `book`（书目，引擎有书目时）。`catalog` 的排除短语改为题名、作者都不许出现。
+
+## 0.9.0（2026-12-11）
+标题树（`spec.md` §4.9）：hit 与 fetch 的 `path`，`target=headings` 与 `section`，`capabilities.targets`。参考实现 `NaiveIndex` 切段改走 `loaders.book_passages`（段不变）；Schema `defs.path`；样例 `search-headings`；测试 `test_headings.py`。
+
+## 0.8.0（2026-12-11）
+书目（`spec.md` §4.8）：`author`、`title` 筛选，响应 `catalog`、`books`，`capabilities.catalog`。参考实现新增 `catalog.py`（`Catalog`），`NaiveIndex(bookinfo=…)`；Schema 新增 `defs.bookinfo`；样例 `search-catalog`、`search-author`，测试用书目 `tests/fixtures/bookinfo.json`。
+
+## 0.7.0（2026-12-11）
+命名空间与书 id 放宽（`spec.md` §1.1、§2）：标识前缀由语料定（`guji` 语料不变），书 id 为 `[A-Za-z0-9_-]{1,64}`；`capabilities.corpus.namespace`。参考实现 `Ref.ns`、`format_ref(ns=…)`、`NaiveIndex(namespace=…)`，fetch 别的命名空间回 `not_found`；jsonl 装载器命名空间默认取文件名，书 id 不合法时报错；`serve --jsonl`。Schema、样例随之更新。新样例语料 `tests/fixtures/cbdb-demo.jsonl`（CBDB 格式）。
+
+## 0.6.1（2026-12-11）
+规范不变（`spec.version` 仍为 0.6.0）。参考实现新增装载器 `guji_search_ref.loaders`：一部书交原文（按章）、书目（`meta`）、标题树（`book_passages` 由 `#` 行解析出 `hlev` 与 `toc`）；`guji` 装载器读 book-text＋book-index，`jsonl` 装载器读一行一部书的 jsonl（含 CBDB `pages`／`sections` 格式）。`serve.load_tree` 与 `dataset/tools/gen_truth.py` 改走 guji 装载器（只读 `default` 版本，与真值一致）。`bookmeta.period_key` 把朝代名映射到时代键。
+
 ## 0.6.0（2026-12-11）
 限流（`spec.md` §4.7）：429 错误码三个、`RateLimit-*` 响应头、可选 `/v1/limits`。参考实现不限流。
 

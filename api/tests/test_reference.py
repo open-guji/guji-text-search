@@ -83,7 +83,13 @@ def test_ids_roundtrip():
         ('d59df01avcw0', 'default', '001', 3, '學而時習之', 1, 'quote')
     assert g.format_ref('d59df01avcw0', 'default', '001', 3) == 'guji:d59df01avcw0.default:001.3'
     assert g.parse_ref('guji:d59df01avcw0.default').level == 'book'
-    for bad in ['guji:D59.default', 'guji:d59df01avcw0.default:001.03', 'guji:d59df01avcw0.default:001@x[1]',
+    # 0.7.0：命名空间与书 id 放宽（大小写保留）
+    r = g.parse_ref('cbdb-demo:Lunyu_1.default:0001.0')
+    assert (r.ns, r.book, r.chapter, r.seq) == ('cbdb-demo', 'Lunyu_1', '0001', 0)
+    assert g.parse_ref('guji:d59df01avcw0.default').ns == 'guji'
+    assert g.format_ref('lunyu', 'default', '0001', 2, ns='demo') == 'demo:lunyu.default:0001.2'
+    for bad in ['guji:D5.9.default', 'Guji:d59df01avcw0.default', '1ns:abc.default', 'guji:.default',
+                'guji:' + 'a' * 65 + '.default', 'guji:d59df01avcw0.default:001.03', 'guji:d59df01avcw0.default:001@x[1]',
                 'guji:d59df01avcw0.default:001.0@x[0]']:
         with pytest.raises(ValueError):
             g.parse_ref(bad)

@@ -26,4 +26,5 @@ def validator(registry):
 def index():
     from guji_search_ref.naive import NaiveIndex
     return NaiveIndex(json.loads((API / 'tests/fixtures/corpus.json').read_text()), snapshot='fixture@1',
-                      bookmeta=json.loads((API / 'tests/fixtures/book_meta.json').read_text()))
+                      bookmeta=json.loads((API / 'tests/fixtures/book_meta.json').read_text()),
+                      bookinfo=json.loads((API / 'tests/fixtures/bookinfo.json').read_text()))

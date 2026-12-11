@@ -16,6 +16,9 @@ CASES = [
     ('search-near', '/v1/search', {'q': '學而習之', 'mode': 'near', 'group': 'none', 'limit': 3}),
     ('search-terms', '/v1/search', {'q': '學而 -子曰', 'group': 'none', 'limit': 3}),
     ('search-filter', '/v1/search', {'q': '學而', 'period': 'song,ming', 'sort': 'order'}),
+    ('search-catalog', '/v1/search', {'q': '论语'}),
+    ('search-author', '/v1/search', {'q': '學而', 'author': '朱熹'}),
+    ('search-headings', '/v1/search', {'q': '學而', 'target': 'headings'}),
     ('search-near-short', '/v1/search', {'q': '學而', 'mode': 'near', 'books': 'd59df01avcw0'}),
     ('fetch', '/v1/fetch', {'id': 'guji:d59df01avcw0.default:001.1@學而時習之[1]', 'context': 1}),
     ('list', '/v1/list', {'book': 'd59df01avcw0'}),
@@ -27,7 +30,8 @@ CASES = [
 
 def main():
     meta = json.loads((API / 'tests/fixtures/book_meta.json').read_text())
-    idx = NaiveIndex(json.loads((API / 'tests/fixtures/corpus.json').read_text()), snapshot='fixture@1', bookmeta=meta)
+    idx = NaiveIndex(json.loads((API / 'tests/fixtures/corpus.json').read_text()), snapshot='fixture@1', bookmeta=meta,
+                     bookinfo=json.loads((API / 'tests/fixtures/bookinfo.json').read_text()))
     out = API / 'examples'
     out.mkdir(exist_ok=True)
     for name, path, params in CASES:

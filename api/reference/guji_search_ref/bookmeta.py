@@ -10,6 +10,31 @@ PERIODS = ['pre-qin', 'qin-han', 'three-kingdoms', 'jin', 'nanbeichao', 'sui-tan
 PERIOD_IDX = {p: i for i, p in enumerate(PERIODS)}
 PERIOD_YEAR = [-400, 0, 250, 320, 500, 750, 950, 1100, 1250, 1500, 1750, 1930]   # 与 PERIODS 对应的中值年
 YEAR_MIN, YEAR_MAX = -3000, 2100
+PERIOD_ZH = ['先秦', '秦漢', '三國', '晉', '南北朝', '隋唐', '五代', '宋', '遼金元', '明', '清', '民國']   # 显示名，与 PERIODS 对应
+
+# 朝代名 → 时代键（装载器读外部数据、CBDB 兼容层换算 period 用）
+DYNASTY = {
+    '先秦': 'pre-qin', '春秋': 'pre-qin', '戰國': 'pre-qin', '战国': 'pre-qin', '周': 'pre-qin',
+    '秦': 'qin-han', '漢': 'qin-han', '汉': 'qin-han', '西漢': 'qin-han', '东汉': 'qin-han', '東漢': 'qin-han',
+    '西汉': 'qin-han', '秦漢': 'qin-han', '秦汉': 'qin-han',
+    '三國': 'three-kingdoms', '三国': 'three-kingdoms', '魏': 'three-kingdoms', '蜀': 'three-kingdoms', '吳': 'three-kingdoms',
+    '晉': 'jin', '晋': 'jin', '西晉': 'jin', '東晉': 'jin', '西晋': 'jin', '东晋': 'jin',
+    '南北朝': 'nanbeichao', '南朝': 'nanbeichao', '北朝': 'nanbeichao',
+    '隋': 'sui-tang', '唐': 'sui-tang', '隋唐': 'sui-tang',
+    '五代': 'five-dynasties', '五代十國': 'five-dynasties', '五代十国': 'five-dynasties',
+    '宋': 'song', '北宋': 'song', '南宋': 'song',
+    '遼': 'liao-jin-yuan', '辽': 'liao-jin-yuan', '金': 'liao-jin-yuan', '元': 'liao-jin-yuan', '遼金元': 'liao-jin-yuan',
+    '辽金元': 'liao-jin-yuan',
+    '明': 'ming', '清': 'qing', '民國': 'modern', '民国': 'modern', '近代': 'modern', '現代': 'modern', '现代': 'modern',
+}
+
+
+def period_key(v):
+    """朝代名或时代键 → 时代键；认不出返回 None。"""
+    v = (v or '').strip()
+    if v in PERIOD_IDX:
+        return v
+    return DYNASTY.get(v)
 
 
 def book_year(entry):

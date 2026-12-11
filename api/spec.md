@@ -1,9 +1,9 @@
 # 古籍正文全文搜索接口规范
 
-版本 **0.6.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+版本 **0.10.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
 「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
 
-本规范只管**正文全文**。书名、作者、朝代等元数据不在这里：全文接口只返回书 id，调用方要按书筛就先用元数据搜索拿到书 id，再传给 `books`。
+本规范只管**正文全文**。全文接口带上本语料各书的基本书目（题名、作者、版本、时代，§4.8，0.8.0 起），用于筛选与显示出处；更复杂的元数据搜索（覆盖没有全文的书、按书目字段检索）另有接口，不在这里。
 
 语义的唯一准绳是参考实现 [`reference/guji_search_ref`](reference/guji_search_ref/)（纯 Python）。下文与参考实现不一致时，以参考实现为准并改正本文。
 
@@ -12,7 +12,7 @@
 ## 1. 文本模型
 
 ### 1.1 语料
-语料是一份固定快照（如 `book-text@c76c233`）。每部书有一个书 id（小写字母数字 8–16 位，现有书多为 12 位，少数 10 位），每部书有若干**版本**（`default` 为默认版本），每个版本有若干**章**（一章一个 Markdown 文件，章号即文件名去掉 `.md`，如 `001`）。
+语料是一份固定快照（如 `book-text@c76c233`），有一个**命名空间**（标识前缀，小写字母开头，小写字母数字与 `-`，至多 32 个；本库语料是 `guji`，换别的文本建库时另起，如 `cbdb-demo`，0.7.0）。每部书有一个书 id（字母数字与 `_`、`-`，1–64 个，大小写有别；本库的书是小写字母数字 8–16 位），每部书有若干**版本**（`default` 为默认版本），每个版本有若干**章**（一章一个 Markdown 文件，章号即文件名去掉 `.md`，如 `001`）。
 
 章文件按 UTF-8 读入，`\r\n`、`\r` 统一成 `\n`（`read_chapter`）。之后所有偏移都基于这个规范化后的文本。
 
@@ -43,13 +43,14 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 ## 2. 稳定标识
 
 ```
-guji:<书id>.<版本>                     一部书的一个版本
-guji:<书id>.<版本>:<章>                一章
-guji:<书id>.<版本>:<章>.<段序号>        一段
-guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命中
+<命名空间>:<书id>.<版本>                     一部书的一个版本
+<命名空间>:<书id>.<版本>:<章>                一章
+<命名空间>:<书id>.<版本>:<章>.<段序号>        一段
+<命名空间>:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命中
 ```
-例：`guji:d59df01avcw0.default:001.3@學而時習之[1]`。语法见 [`schema/defs.json`](schema/defs.json) 的 `ref`，解析见参考实现 `parse_ref`。
+例：`guji:d59df01avcw0.default:001.3@學而時習之[1]`；别的语料如 `cbdb-demo:lunyu.default:0001.0`。语法见 [`schema/defs.json`](schema/defs.json) 的 `ref`，解析见参考实现 `parse_ref`。
 
+- 命名空间由引擎声明（`capabilities.corpus.namespace`，没有这一项按 `guji`）；`fetch` 收到别的命名空间的标识回 `not_found`。
 - 版本、章号只许字母数字、`_`、`-`。
 - **引文**取命中范围内的原字流（只含可检索字、不含标点）；**第几次**是这串字在该段原字流里第几次出现（从 1 数，重叠也算）。文本改了标点或别处的字，偏移会错，引文大多仍能找回（同 W3C TextQuoteSelector 的思路）。
 - 同一快照内标识不变。换快照后，未改动的章内标识不变；改动过的章可能重新切段，所以须以引文为准重新定位。
@@ -109,15 +110,19 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 | `sort` | `default` | `default`：书序由引擎定（见 `capabilities.ranking`）；`order`：书按书 id 升序。书内一律按章号、段序号（0.5.0） |
 | `period` | — | 时代键，逗号分隔（`pre-qin` … `modern`，见 §4.6）；只留成书时代在其中的书（0.5.0） |
 | `year_from`、`year_to` | — | 成书年上下限（含），公元前用负数（0.5.0，见 §4.6） |
+| `target` | `passages` | `passages`：在全部段里搜；`headings`：只在标题段里搜，命中带 `section`（0.9.0，见 §4.9） |
+| `author` | — | 作者名包含这串字（归一后比较）的书（0.8.0，见 §4.8） |
+| `title` | — | 题名包含这串字（归一后比较）的书（0.8.0，见 §4.8） |
 
 ### 4.2 `search` 响应要点
 - `query`：回显 `q`、`mode`、归一后的 `normalized`、`truncated`、`near_active`。
 - `total`：`passages`（命中段数）、`books`（命中书数）、`capped`。`capped=false` 时两个数**必须精确**；`capped=true` 表示引擎走了封顶，两个数是下限。
 - `groups`（`group=book`）：每组 `book_id`、`hit_count`（该书命中段数，`group_capped=true` 时为下限）、`hits`。`hits`（`group=none`）：平铺的段。
-- 每个 hit 是一段：`id`（段标识）、`chapter`、`seq`、`label`、`length`（段原文码点数）、`matches`（`[{start,end,ref}]`，`ref` 为引文定位）、`snippet`、`url`（可选，阅读页链接）。
+- 每个 hit 是一段：`id`（段标识）、`chapter`、`seq`、`label`、`path`（标题链，0.9.0，见 §4.9）、`length`（段原文码点数）、`matches`（`[{start,end,ref}]`，`ref` 为引文定位）、`snippet`、`url`（可选，阅读页链接）。
 - `snippet`：段原文的一小段，命中处包 `<mark>…</mark>`，其余 HTML 已转义。长度由引擎定，应当在 200 字以内。
 - `next_cursor`：还有下一页时给出，否则为 `null`。用游标翻页没有「只能翻前 N 条」的限制。
 - `diagnostics`：降级与提示（如 `near_short_query`、`capped`、`books_unknown`），**不是错误**。
+- `catalog`、`books`：引擎有书目时才出，见 §4.8。
 - `versions`：见 §7。`took_ms`：可选。
 
 **排序**：书的次序和书内段的次序由引擎定，写在 `capabilities.ranking`，但必须**确定**（同一索引、同一查询，结果顺序不变），以便游标稳定。书内段默认按章号、段序号升序。
@@ -127,13 +132,13 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 ### 4.3 `fetch`（[`fetch-response`](schema/fetch-response.json)）
 `GET /v1/fetch?id=<标识>&context=<0–5>`
 - `id` 为段标识或段内引文标识；为引文时，响应带 `match`（引文在本段的偏移），找不到报 `not_found`。
-- 返回该段 `text`（原文）、`label`、`prev`/`next`（前后段标识，章首章尾跨章，书首书尾为 `null`）、前后各 `context` 段的原文、`url`、`versions`。
+- 返回该段 `text`（原文）、`label`、`path`（0.9.0）、`prev`/`next`（前后段标识，章首章尾跨章，书首书尾为 `null`）、前后各 `context` 段的原文、`url`、`versions`。
 
 ### 4.4 `list`（[`list-response`](schema/list-response.json)）
-`GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）。对应 CTS `GetValidReff`、DTS Navigation。
+`GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）；引擎有书目时另带 `book`（这部书的书目，§4.8，0.10.0）。对应 CTS `GetValidReff`、DTS Navigation。
 
 ### 4.5 `capabilities`（[`capabilities`](schema/capabilities.json)）
-声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`filters`（0.5.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、书数、段数）、`versions`。
+声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`targets`（0.9.0）、`filters`（0.5.0）、`catalog`（有书目，0.8.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、命名空间（0.7.0）、书数、段数）、`versions`。
 
 ### 4.6 书目筛选（0.5.0 起）
 `period`、`year_from`、`year_to` 按**书**筛选，与 `books` 是 AND；筛选只去掉书，不改变留下的书里的命中段与计数。判定见参考实现 [`bookmeta.py`](reference/guji_search_ref/bookmeta.py)：
@@ -153,6 +158,20 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 - 受限的响应带 `RateLimit-Limit: <每分钟预算>;w=60`、`RateLimit-Remaining`、`RateLimit-Reset`。
 - `GET /v1/limits`（可选，不计成本）返回限流策略、各类请求的成本和调用者自己的剩余额度；不回显调用者地址。
 - 限流不改变任何响应的内容：通过了的请求，结果与不限流时完全相同。参考实现不限流。
+
+### 4.8 书目（0.8.0 起，可选）
+引擎可以带上本语料每部书的书目：`title`（题名）、`authors`（`[{name, role}]`）、`edition_label`、`script`、`quality`（版本）、`period`（时代键）、`year`（作者年）、`dynasty`（原始朝代名，与时代键不同时才有）。书目由建库时的装载器给出（本库取 book-index 与 book-text 的 `index/texts`），随语料快照走。有书目时 `capabilities.catalog` 为 `true`，`capabilities.filters` 列出 `author`、`title`；没有时收到 `author`、`title` 必须报 `unsupported`。判定见参考实现 [`catalog.py`](reference/guji_search_ref/catalog.py)：
+- **筛选**：`author`（任一作者名包含）、`title`（题名包含），两边都先按 charmap 归一、只留可检索字（与 `plain` 相同），参数里没有可检索字或超过 64 字报 `bad_query`。与 `books`、`period`、`year_*` 都是 AND，只去掉书，不改留下的书的命中与计数。响应 `query` 回显归一后的值。
+- **题名、作者也算命中**：`catalog` 列出题名或作者含查询全部必含短语、且题名与作者都不含排除短语的书，最多 10 部，受同样的筛选限定。次序：题名等于查询（`match=exact`）、题名以首个短语开头（`prefix`）、题名包含（`contains`）、作者包含（`field=author`）；同档按书 id。`catalog` 不计入 `total`，正文命中与计数不变。
+- **显示出处**：`books` 字典给出本页 `groups`／`hits` 与 `catalog` 里出现的每部书的书目，没有的项不出；一部书只出一次。
+- 引擎可以给题名命中的书在默认排序里加分（写在 `capabilities.ranking`）；`sort=order` 不受影响。
+
+### 4.9 标题树与章节检索（0.9.0 起）
+切段时标题行（`#` 开头的一行）本来就单独成段（§1.4）。由此得到每个版本的**标题树**，判定见参考实现 [`loaders.book_passages`](reference/guji_search_ref/loaders/__init__.py)：
+- 每章一个顶层节点：章的第一段是标题段时取它的文字，否则取章号；那个标题段就归顶层节点。
+- 章里其余标题按 `#` 个数分级，上级是同章里前面最近的、`#` 更少的标题。每段归覆盖它的最深那个节点。
+- **`path`**：从顶层节点到本段所属节点的标题文字（去掉 `#`，至多 60 字）。hit 与 `fetch` 都带；引擎没有标题树时可以不出。
+- **`target=headings`**：只在标题段里搜；语法、模式、归一、筛选、排序都与正文相同，计数只数标题段。每条命中带 `section`：`level`（`#` 个数）、`title`、`path`（含本标题）、`first`（就是这个标题段）、`last`（本节最后一段：同章里下一个 `#` 不多于本标题的标题之前，或章尾；章首标题领整章）、`passages`（本节段数）。不支持时 `capabilities.targets` 不列 `headings`，收到须报 `unsupported`。
 
 ---
 
@@ -201,6 +220,20 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 ---
 
 ## 变更
+
+### 0.10.0（2026-12-11）
+- `list` 带 `book`（书目），调用方不用另备书名表。
+- 澄清 §4.8：`catalog` 的排除短语在题名、作者里都不许出现（参考实现原先只查命中的那一项）。
+
+### 0.9.0（2026-12-11）
+- 标题树（§4.9）：hit 与 `fetch` 带 `path`；`search` 新增 `target=headings`（只搜标题段，命中带 `section`）；`capabilities.targets`。段与标识、正文计数都不变。
+
+### 0.8.0（2026-12-11）
+- 书目（§4.8）：`search` 新增 `author`、`title` 筛选，响应新增 `catalog`（题名、作者命中的书）与 `books`（书目字典）；`capabilities.catalog`。Sheldon 12-11 定：全文带基本书目，复杂元数据搜索另有接口。
+
+### 0.7.0（2026-12-11）
+- 标识前缀改为语料的命名空间（§2），`guji` 语料的标识一个不变；`capabilities.corpus.namespace`。
+- 书 id 放宽为字母数字与 `_`、`-`，1–64 个，大小写有别（可直接用 CBDB 等别家语料的书 id，如 `lunyu`）。
 
 ### 0.6.0（2026-12-11）
 - 限流（§4.7）：错误码 `rate_limited`、`budget_exceeded`、`too_many_concurrent`（429），`RateLimit-*`、`Retry-After` 响应头，可选的 `/v1/limits`。

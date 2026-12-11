@@ -42,10 +42,11 @@ sudo mkdir -p /var/lib/guji-text-search && sudo chown guji-search: /var/lib/guji
 ```bash
 C=$(git -C /root/book-text rev-parse HEAD)
 sudo -u guji-search nice -n 10 ionice -c3 /opt/guji-text-search/venv/bin/python -m guji_manticore.build all \
-  --text-root /root/book-text --commit "$C" --data /var/lib/guji-text-search/data \
+  --text-root /root/book-text --book-index /root/book-index --commit "$C" --data /var/lib/guji-text-search/data \
   --bin /opt/guji-text-search/manticore/usr/bin --jobs 2
 ```
 
+`--book-index` 是 open-guji/book-index 的检出（公开仓，可匿名克隆），给段库写书目；没有就去掉这一行参数，搜索照常。
 `guji-search` 用户要能读 `/root/book-text`（只读）；读不了就先 `sudo cp -a` 一份到 `/var/lib/guji-text-search/book-text` 再建。
 最后一行是 `attached <段数>`（全库约 185 万）才算成功；成功后可删 `data/plain/` 下的临时文件。
 
@@ -119,6 +120,9 @@ python3 -m guji_manticore.bookmeta --ids <book-text>/index/texts --out book_meta
 ```
 
 脚本末行打印 `book_meta.json: N/M 部书有时代或作者年`，期望 N/M 在 90% 以上。
+
+## 6·附 书目与标题树（引擎 0.7.0，规范 0.8.0–0.9.0）
+书目（`author`／`title` 筛选、`catalog`、`books`）、标题链 `path`、`target=headings` 都要**按 §2 用 `--book-index` 整库重建**（段库与索引都换，约 40–60 分钟；可以另建一个数据目录，建好再切过去）。不重建也能升级程序：旧数据上这些功能自动关闭，`capabilities` 里 `catalog` 为 `false`、`targets` 只有 `passages`，其余结果不变。
 
 ## 日志（12-07 起）
 

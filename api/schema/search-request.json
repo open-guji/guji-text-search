@@ -93,6 +93,24 @@
       "minimum": -3000,
       "maximum": 2100,
       "description": "成书年上限（含）"
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "作者名包含（归一后），0.8.0"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "题名包含（归一后），0.8.0"
+    },
+    "target": {
+      "enum": [
+        "passages",
+        "headings"
+      ],
+      "default": "passages",
+      "description": "headings：只在标题段里搜，每条命中带 section（0.9.0）"
     }
   }
 }

@@ -167,3 +167,28 @@ def test_request_log_is_summary_only(service):
     assert rec['kind'] == 'ft_req' and rec['path'] == '/v1/search' and rec['status'] == 200
     assert rec['qlen'] == 2 and rec['mode'] == 'plain' and 'hits' in rec and 'ms' in rec
     assert '學而' not in lines[0] and '学而' not in lines[0]
+
+
+def test_rank_origin(service):
+    """rank=origin 只改书的次序，命中段与总数不变；没有时代表时报 unsupported。"""
+    from guji_manticore import bookmeta
+    _, eng, _ = service
+    saved = eng.bookmeta
+    try:
+        eng.bookmeta = None
+        status, body = eng.handle('/v1/search', {'q': '之', 'rank': 'origin'})
+        assert status == 400 and body['error']['code'] == 'unsupported'
+        status, body = eng.handle('/v1/search', {'q': '之', 'rank': 'bad'})
+        assert status == 400 and body['error']['code'] == 'bad_query'
+        status, base = eng.handle('/v1/search', {'q': '之', 'limit': 50})
+        ids = [g['book_id'] for g in base['groups']]
+        assert len(ids) >= 2
+        # 把按段数排第一的书标成最晚，最后一本标成最早
+        eng.bookmeta = {'source': 't', 'books': {ids[0]: (10, None), ids[-1]: (0, None)}}
+        status, got = eng.handle('/v1/search', {'q': '之', 'rank': 'origin', 'limit': 50})
+        assert status == 200
+        assert [g['book_id'] for g in got['groups']][0] == ids[-1]
+        assert got['total'] == base['total']
+        assert sorted(ids) == sorted(g['book_id'] for g in got['groups'])
+    finally:
+        eng.bookmeta = saved

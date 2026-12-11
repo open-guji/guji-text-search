@@ -10,9 +10,17 @@ CREATE TABLE p(
   id INTEGER PRIMARY KEY,        -- 全局段号 = Manticore 文档 id；同一书同一版本内按章号、段序号连续
   book_no INTEGER NOT NULL, edition TEXT NOT NULL, chapter TEXT NOT NULL, seq INTEGER NOT NULL,
   label TEXT, raw TEXT NOT NULL, norm TEXT NOT NULL,
-  start INTEGER NOT NULL);       -- 段在章文本里的起点（码点），用于阅读页链接
+  start INTEGER NOT NULL,        -- 段在章文本里的起点（码点），用于阅读页链接
+  hlev INTEGER NOT NULL DEFAULT 0,  -- 标题段的级别（# 个数），正文段 0
+  toc INTEGER);                  -- 所属标题树节点（toc.id）：覆盖本段的最深标题
 CREATE TABLE chapters(book_no INTEGER, edition TEXT, chapter TEXT, label TEXT, first_id INTEGER, n INTEGER,
   PRIMARY KEY(book_no, edition, chapter));
+-- 书目：每书每版本一行，来自装载器的元数据（缺的为 NULL）；authors 为 JSON [{"name","role"}]
+CREATE TABLE bookinfo(book_no INTEGER, edition TEXT, title TEXT, authors TEXT, edition_label TEXT, script TEXT,
+  quality TEXT, period TEXT, year INTEGER, dynasty TEXT, PRIMARY KEY(book_no, edition));
+-- 标题树：每章一个第 0 级节点，其下按 # 个数分级；first_id = 标题所在段（章节点为该章第一段）
+CREATE TABLE toc(id INTEGER PRIMARY KEY, book_no INTEGER, edition TEXT, chapter TEXT, level INTEGER, parent INTEGER,
+  title TEXT, first_id INTEGER);
 '''
 INDEXES = 'CREATE UNIQUE INDEX p_loc ON p(book_no, edition, chapter, seq);'
 

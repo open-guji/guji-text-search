@@ -1,6 +1,6 @@
 [project]
 name = "guji-search-ref"
-version = "0.6.0"
+version = "0.6.1"
 description = "古籍正文全文搜索接口的参考实现（规范的可执行定义）"
 requires-python = ">=3.10"
 license = "Apache-2.0"

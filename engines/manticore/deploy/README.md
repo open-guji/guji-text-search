@@ -42,10 +42,11 @@ sudo mkdir -p /var/lib/guji-text-search && sudo chown guji-search: /var/lib/guji
 ```bash
 C=$(git -C /root/book-text rev-parse HEAD)
 sudo -u guji-search nice -n 10 ionice -c3 /opt/guji-text-search/venv/bin/python -m guji_manticore.build all \
-  --text-root /root/book-text --commit "$C" --data /var/lib/guji-text-search/data \
+  --text-root /root/book-text --book-index /root/book-index --commit "$C" --data /var/lib/guji-text-search/data \
   --bin /opt/guji-text-search/manticore/usr/bin --jobs 2
 ```
 
+`--book-index` 是 open-guji/book-index 的检出（公开仓，可匿名克隆），给段库写书目；没有就去掉这一行参数，搜索照常。
 `guji-search` 用户要能读 `/root/book-text`（只读）；读不了就先 `sudo cp -a` 一份到 `/var/lib/guji-text-search/book-text` 再建。
 最后一行是 `attached <段数>`（全库约 185 万）才算成功；成功后可删 `data/plain/` 下的临时文件。
 

@@ -13,22 +13,13 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from .naive import NaiveIndex
-from .text import read_chapter
 
 
 def load_tree(root, books=None):
-    """从 book-text 检出读语料（Work/ 或 Book/ 下各书各版本的 *.md）。"""
-    root = Path(root)
-    corpus = {}
-    for top in ('Work', 'Book'):
-        for d in sorted((root / top).glob('*/*/*/*')):
-            if books and d.name not in books:
-                continue
-            for ed in sorted(p for p in d.iterdir() if p.is_dir()):
-                chs = {f.stem: read_chapter(f.read_bytes()) for f in sorted(ed.glob('*.md'))}
-                if chs:
-                    corpus.setdefault(d.name, {})[ed.name] = chs
-    return corpus
+    """从 book-text 检出读语料（经 guji 装载器，书单取 index/texts，只装 default 版本）。"""
+    from .loaders import corpus_dict
+    from .loaders.guji import GujiLoader
+    return corpus_dict(GujiLoader(root), set(books) if books else None)
 
 
 def make_server(index, host='127.0.0.1', port=0):

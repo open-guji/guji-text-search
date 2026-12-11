@@ -33,9 +33,13 @@ curl -LO https://repo.manticoresearch.com/repository/manticoresearch_noble/dists
 echo '2d783d6f955cc6aca16f225c10da527e5bbd3e14fd29c439b04953657c43a12d  manticore_29.9.0-26091108-58e88d5ab_amd64.deb' | sha256sum -c
 dpkg-deb -x manticore_*.deb /opt/manticore
 pip install -e api -e engines/manticore
-python -m guji_manticore.build all --text-root BOOK_TEXT --commit <book-text 提交> --data DATA --bin /opt/manticore/usr/bin
+python -m guji_manticore.build all --text-root BOOK_TEXT --commit <book-text 提交> --book-index BOOK_INDEX --data DATA --bin /opt/manticore/usr/bin
+# 换别的文本：CBDB 格式 jsonl（一行一部书）
+# python -m guji_manticore.build all --jsonl books.jsonl --data DATA --bin /opt/manticore/usr/bin
 python -m guji_manticore.supervise --data DATA --bin /opt/manticore/usr/bin --port 19309
 ```
+
+文本由**装载器**读进来（`guji_search_ref.loaders`）：一部书交三样东西，原文（按章）、书目信息（题名、作者、版本、时代、年）、标题（由原文 `#` 行解析）。`guji` 装载器原文取 book-text、书目取 book-index（`--book-index` 可不给，只少书目）；`jsonl` 装载器三样都从一行 jsonl 里取，`pages`／`sections` 的 CBDB 格式也认。段库里随之多了 `bookinfo`（书目）与 `toc`（标题树）两张表、`p.hlev`／`p.toc` 两列；搜索暂未用到，块 6 接上。
 
 `DATA` 里是 `store.sqlite`（全库约 5.5 GB）、`plain/`（普通索引，attach 后可删）、`rt/`（RT 表约 6.6 GB）、`state/binlog`、`log/`。
 

@@ -121,6 +121,9 @@ python3 -m guji_manticore.bookmeta --ids <book-text>/index/texts --out book_meta
 
 脚本末行打印 `book_meta.json: N/M 部书有时代或作者年`，期望 N/M 在 90% 以上。
 
+## 6·附 书目与标题树（引擎 0.7.0，规范 0.8.0–0.9.0）
+书目（`author`／`title` 筛选、`catalog`、`books`）、标题链 `path`、`target=headings` 都要**按 §2 用 `--book-index` 整库重建**（段库与索引都换，约 40–60 分钟；可以另建一个数据目录，建好再切过去）。不重建也能升级程序：旧数据上这些功能自动关闭，`capabilities` 里 `catalog` 为 `false`、`targets` 只有 `passages`，其余结果不变。
+
 ## 日志（12-07 起）
 
 - 服务默认每个 `/v1/*` 请求向 stdout 写一行 JSON（`kind=ft_req`：path、status、ms＝引擎耗时、wait_ms＝排队、mode、qlen、hits、books、capped、err；慢于 2 秒带 `slow=true`）。**不含查询词，不含客户端地址。** `/healthz` 不记。关掉用 `--no-request-log`。

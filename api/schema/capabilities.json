@@ -107,6 +107,16 @@
         ]
       }
     },
+    "targets": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "passages",
+          "headings"
+        ]
+      },
+      "description": "支持的 target（0.9.0）；不支持 headings 时收到须报 unsupported"
+    },
     "filters": {
       "type": "array",
       "items": {

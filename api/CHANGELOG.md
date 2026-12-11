@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.9.0（2026-12-11）
+标题树（`spec.md` §4.9）：hit 与 fetch 的 `path`，`target=headings` 与 `section`，`capabilities.targets`。参考实现 `NaiveIndex` 切段改走 `loaders.book_passages`（段不变）；Schema `defs.path`；样例 `search-headings`；测试 `test_headings.py`。
+
 ## 0.8.0（2026-12-11）
 书目（`spec.md` §4.8）：`author`、`title` 筛选，响应 `catalog`、`books`，`capabilities.catalog`。参考实现新增 `catalog.py`（`Catalog`），`NaiveIndex(bookinfo=…)`；Schema 新增 `defs.bookinfo`；样例 `search-catalog`、`search-author`，测试用书目 `tests/fixtures/bookinfo.json`。
 

@@ -32,6 +32,9 @@
             "chapter": "001",
             "seq": 1,
             "label": "學而第一",
+            "path": [
+              "學而第一"
+            ],
             "length": 82,
             "matches": [
               {
@@ -55,6 +58,9 @@
             "chapter": "001",
             "seq": 1,
             "label": "卷一",
+            "path": [
+              "卷一"
+            ],
             "length": 49,
             "matches": [
               {
@@ -99,7 +105,7 @@
     },
     "diagnostics": [],
     "versions": {
-      "spec": "0.8.0",
+      "spec": "0.9.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

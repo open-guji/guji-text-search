@@ -71,7 +71,7 @@ class GujiSource:
     def get_page(self, book_id, page_no):
         """page_no：「章.段序号」。CBDB 的路由把它声明成 int，经 CBDB 网关只能取到整数章号的第 0 段以外取不到；
         要按段取请直连兼容端点（server.py）或本仓 /v1/fetch。"""
-        pid = f'guji:{book_id}.default:{page_no}' if '.' in str(page_no) else f'guji:{book_id}.default:{int(page_no):03d}.0'
+        pid = self.up.pid(book_id, page_no)
         try:
             body, _ = self.up.ok('/v1/fetch', {'id': pid})
         except CompatError:

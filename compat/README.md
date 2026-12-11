@@ -38,7 +38,7 @@ bookmeta  = "/srv/guji/book_meta.json"
 | `sort=relevance／order` | `sort` 省略／`order` | |
 | `period`（朝代名，如 宋、明） | `period`（时代键） | 换算表见 `mapping.DYNASTY`；时代键本身也收 |
 | `year_from`、`year_to`、`book` | `year_from`、`year_to`、`books` | |
-| hit `id` | 段标识 `guji:书.版本:章.段` | |
+| hit `id` | 段标识 `<命名空间>:书.版本:章.段`（本库是 `guji`） | 取段时按上游 `capabilities.corpus.namespace` 拼标识 |
 | `meta.page_no`、`local_page` | `章.段序号`（字符串） | CBDB 是整数页码；经 CBDB 网关的取页路由只收整数，按段取请用本层端点或 `/v1/fetch` |
 | `score` | `1/(名次+1)` | 只表示先后；CBDB 是 bm25 |
 | 429／503 错误码 | 原样转 | 限流在上游引擎做（spec §4.7）；本层把读者地址放进 `X-Forwarded-For` 随令牌转给上游，`RateLimit-*` 头原样带回 |

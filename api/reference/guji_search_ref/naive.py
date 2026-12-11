@@ -8,11 +8,11 @@ import html
 import json
 
 from . import bookmeta as bm
-from .ids import format_ref, occurrence_ref, parse_ref, resolve_quote
+from .ids import DEFAULT_NS, format_ref, occurrence_ref, parse_ref, resolve_quote, valid_ns
 from .match import MAX_Q, BadQuery, find_spans, matches_passage, parse_query
 from .text import chapter_passages, charmap_version
 
-SPEC_VERSION = '0.6.0'
+SPEC_VERSION = '0.7.0'
 SORTS = ('default', 'order')
 MAX_BOOKS = 5000
 SNIPPET_RADIUS = 30
@@ -72,9 +72,12 @@ def _int(params, name, default, lo, hi):
 
 
 class NaiveIndex:
-    def __init__(self, corpus, snapshot='fixture', engine='naive-reference', bookmeta=None):
+    def __init__(self, corpus, snapshot='fixture', engine='naive-reference', bookmeta=None, namespace=DEFAULT_NS):
         """bookmeta：{'source': 'book-index@…', 'books': {书id: [时代序号, 作者年]}}，没有就不支持 period／year 筛选。"""
+        if not valid_ns(namespace):
+            raise ValueError(f'命名空间不合法：{namespace!r}')
         self.snapshot = snapshot
+        self.namespace = namespace
         self.engine = engine
         self.bookmeta = bookmeta
         # {(book, edition): [(chapter, seq, label, raw), ...]}，按章号、段序号排
@@ -166,7 +169,7 @@ class NaiveIndex:
         return body
 
     def _hit(self, query, book, ed, ch, seq, label, raw):
-        pid = format_ref(book, ed, ch, seq)
+        pid = format_ref(book, ed, ch, seq, ns=self.namespace)
         spans = find_spans(raw, query)
         return {'id': pid, 'book_id': book, 'chapter': ch, 'seq': seq, 'label': label,
                 'length': len(raw),
@@ -175,6 +178,8 @@ class NaiveIndex:
 
     # ---- fetch / list ----
     def _locate(self, ref):
+        if ref.ns != self.namespace:
+            raise NotFound(f'本语料的命名空间是 {self.namespace}，不是 {ref.ns}')
         rows = self.passages.get((ref.book, ref.edition))
         if rows is None:
             raise NotFound('没有这部书或版本')
@@ -193,7 +198,7 @@ class NaiveIndex:
         context = _int(params, 'context', 0, 0, 5)
         rows, i = self._locate(ref)
         ch, seq, label, raw = rows[i]
-        mk = lambda j: format_ref(ref.book, ref.edition, rows[j][0], rows[j][1])
+        mk = lambda j: format_ref(ref.book, ref.edition, rows[j][0], rows[j][1], ns=self.namespace)
         body = {'id': mk(i), 'book_id': ref.book, 'edition': ref.edition, 'chapter': ch, 'seq': seq,
                 'label': label, 'text': raw,
                 'prev': mk(i - 1) if i > 0 else None, 'next': mk(i + 1) if i + 1 < len(rows) else None,
@@ -225,7 +230,7 @@ class NaiveIndex:
                 'sorts': list(SORTS),
                 'filters': ['period', 'year_from', 'year_to'] if self.bookmeta is not None else [],
                 'limits': {'max_q': MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None, 'timeout_ms': 0},
-                'corpus': {'snapshot': self.snapshot, 'books': len({b for b, _ in self.passages}),
+                'corpus': {'snapshot': self.snapshot, 'namespace': self.namespace, 'books': len({b for b, _ in self.passages}),
                            'passages': sum(len(v) for v in self.passages.values())},
                 'versions': self.versions()}
 

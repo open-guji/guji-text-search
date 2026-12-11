@@ -25,7 +25,7 @@ from . import __version__, bookmeta, tokens
 from .searchd import SqlError, SqlTimeout, sql
 from .store import Store
 
-SPEC = '0.6.0'
+SPEC = '0.7.0'
 BATCH = 4096
 VERIFIED_CACHE = 128   # 复核结果缓存条数（只存 [(id, book_no)]，按最近使用淘汰；索引换了要重启服务）
 
@@ -54,6 +54,7 @@ class Engine:
         self._vdone = OrderedDict()   # key -> [(id, book_no)]
         self._vrun = {}               # key -> Future
         self.nbooks = len(self.store.book_no)
+        self.ns = self.store.meta.get('namespace') or 'guji'      # 0.4.2 以前的段库没有这一项
         self.bookmeta = bookmeta.load(Path(store_path).parent / bookmeta.FILE)   # 没有就按命中段数排（不加原典分）
         self.engine_name = f'manticore{("-" + manticore_version) if manticore_version else ""}+guji-{__version__}'
 
@@ -276,11 +277,11 @@ class Engine:
         return body
 
     def _pid(self, row):
-        return g.format_ref(self.store.book_of[row[1]], row[2], row[3], row[4])
+        return g.format_ref(self.store.book_of[row[1]], row[2], row[3], row[4], ns=self.ns)
 
     def _url(self, row, span=None, q=None):
         """阅读页链接：/read/<书>/<章>，有命中时带 ft=<章>:<章内起>-<止> 与 ftq（网站阅读页的定位参数）。"""
-        if not self.site_url:
+        if not self.site_url or self.ns != 'guji':     # 阅读页只有本库的书
             return None
         u = f'{self.site_url}/read/{self.store.book_of[row[1]]}/{row[3]}'
         if span:
@@ -312,6 +313,8 @@ class Engine:
         if ref.level not in ('passage', 'quote'):
             raise BadQuery('fetch 只接受段标识或引文标识')
         context = _int(params, 'context', 0, 0, 5)
+        if ref.ns != self.ns:
+            raise NotFound(f'本语料的命名空间是 {self.ns}，不是 {ref.ns}')
         bn = self.store.book_no.get(ref.book)
         row = bn and self.store.locate(bn, ref.edition, ref.chapter, ref.seq)
         if not row:
@@ -363,7 +366,7 @@ class Engine:
                 'filters': ['period', 'year_from', 'year_to'] if self.bookmeta is not None else [],
                 'limits': {'max_q': g.MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None,
                            'timeout_ms': int(self.budget_s * 1000)},
-                'corpus': {'snapshot': self.store.meta['snapshot'], 'books': self.nbooks,
+                'corpus': {'snapshot': self.store.meta['snapshot'], 'namespace': self.ns, 'books': self.nbooks,
                            'passages': self.store.passages},
                 'versions': self.versions()}
 

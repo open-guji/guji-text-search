@@ -12,12 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+from .loaders import corpus_dict
 from .naive import NaiveIndex
 
 
 def load_tree(root, books=None):
     """从 book-text 检出读语料（经 guji 装载器，书单取 index/texts，只装 default 版本）。"""
-    from .loaders import corpus_dict
     from .loaders.guji import GujiLoader
     return corpus_dict(GujiLoader(root), set(books) if books else None)
 
@@ -62,15 +62,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--corpus', type=Path)
     ap.add_argument('--text-root', type=Path)
+    ap.add_argument('--jsonl', type=Path, help='jsonl 装载器（一行一部书，CBDB 格式也认）')
+    ap.add_argument('--namespace', help='标识前缀，默认 guji；--jsonl 时默认取文件名')
     ap.add_argument('--books', default='')
     ap.add_argument('--snapshot', default='local')
     ap.add_argument('--port', type=int, default=8790)
     a = ap.parse_args()
+    books = set(filter(None, a.books.split(','))) or None
+    ns = a.namespace
     if a.corpus:
         corpus = json.loads(a.corpus.read_text())
+    elif a.jsonl:
+        from .loaders.jsonl import JsonlLoader
+        loader = JsonlLoader(a.jsonl, namespace=a.namespace)
+        corpus, ns = corpus_dict(loader, books), loader.namespace
     else:
-        corpus = load_tree(a.text_root, set(filter(None, a.books.split(','))) or None)
-    srv = make_server(NaiveIndex(corpus, snapshot=a.snapshot), port=a.port)
+        corpus = load_tree(a.text_root, books)
+    srv = make_server(NaiveIndex(corpus, snapshot=a.snapshot, namespace=ns or 'guji'), port=a.port)
     print(f'listening http://127.0.0.1:{a.port}', flush=True)
     srv.serve_forever()
 

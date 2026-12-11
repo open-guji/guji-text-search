@@ -11,10 +11,12 @@
 - 纯文本（pages）里以 # 开头的行，# 换成全角 ＃，免得被当成标题。
 """
 import hashlib
+import re
 import json
 from pathlib import Path
 
 from ..bookmeta import period_key
+from ..ids import valid_book, valid_ns
 from . import BookRecord
 
 
@@ -30,9 +32,16 @@ def _escape(text):
 
 
 class JsonlLoader:
-    def __init__(self, path, name=None):
+    def __init__(self, path, name=None, namespace=None):
         self.path = Path(path)
         self.name = name or self.path.stem
+        # 标识前缀：默认取文件名（小写，非字母数字换成 -），如 demo.jsonl → demo
+        self.namespace = namespace or (re.sub(r'[^a-z0-9-]+', '-', self.name.lower()).strip('-') or 'jsonl')
+        if not self.namespace[0].isalpha():
+            self.namespace = 'x-' + self.namespace
+        self.namespace = self.namespace[:32]
+        if not valid_ns(self.namespace):
+            raise ValueError(f'命名空间不合法：{self.namespace!r}（小写字母开头，小写字母数字与 -，至多 32 个）')
 
     def snapshot(self):
         h = hashlib.sha256(self.path.read_bytes()).hexdigest()[:8]
@@ -44,6 +53,8 @@ class JsonlLoader:
             for line in f:
                 if line.strip():
                     d = json.loads(line)
+                    if not valid_book(str(d.get('id', ''))):
+                        raise ValueError(f'书 id 不合法：{d.get("id")!r}（字母数字与 _ -，1–64 个）')
                     out.append((str(d['id']), off))
                 off += len(line)
         return sorted(out)

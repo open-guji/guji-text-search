@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.7.0（2026-12-11）
+命名空间与书 id 放宽（`spec.md` §1.1、§2）：标识前缀由语料定（`guji` 语料不变），书 id 为 `[A-Za-z0-9_-]{1,64}`；`capabilities.corpus.namespace`。参考实现 `Ref.ns`、`format_ref(ns=…)`、`NaiveIndex(namespace=…)`，fetch 别的命名空间回 `not_found`；jsonl 装载器命名空间默认取文件名，书 id 不合法时报错；`serve --jsonl`。Schema、样例随之更新。新样例语料 `tests/fixtures/cbdb-demo.jsonl`（CBDB 格式）。
+
 ## 0.6.1（2026-12-11）
 规范不变（`spec.version` 仍为 0.6.0）。参考实现新增装载器 `guji_search_ref.loaders`：一部书交原文（按章）、书目（`meta`）、标题树（`book_passages` 由 `#` 行解析出 `hlev` 与 `toc`）；`guji` 装载器读 book-text＋book-index，`jsonl` 装载器读一行一部书的 jsonl（含 CBDB `pages`／`sections` 格式）。`serve.load_tree` 与 `dataset/tools/gen_truth.py` 改走 guji 装载器（只读 `default` 版本，与真值一致）。`bookmeta.period_key` 把朝代名映射到时代键。
 

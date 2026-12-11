@@ -1,0 +1,20 @@
+name: compat
+on:
+  pull_request:
+    paths: ['compat/**', 'api/**', '.github/workflows/compat.yml']
+  push:
+    branches: [main]
+    paths: ['compat/**', 'api/**', '.github/workflows/compat.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # CBDB 网关钉在兼容层对照的提交（compat/guji_cbdb_compat/mapping.py 的 CBDB_COMMIT）
+      - run: >-
+          pip install -e 'api[test]' -e 'compat[test]' httpx
+          'fulltext-search-api @ git+https://github.com/cbdb-project/fulltext-search-api@85ee2502c6c39024e40e85ec2ed28708cbee1f4b'
+      - run: python -m pytest -q compat

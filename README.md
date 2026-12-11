@@ -11,17 +11,18 @@
 | [`benchmark/`](benchmark/) | 跑分程序：对任意一个实现了接口的网址跑全部套件，出报告 | `api/`、读 `dataset/` 的文件；只走 HTTP |
 | [`engines/`](engines/) | 具体算法的实现，一个引擎一个子目录；现在只有 [`manticore/`](engines/manticore/) | `api/` |
 | [`mcp/`](mcp/) | MCP 服务（`search`、`fetch`），把任意一个实现接口的网址暴露给大模型 | `api/`；只走 HTTP |
+| [`compat/`](compat/) | CBDB 全文搜索 API 兼容层：CBDB 形状的端点，以及 CBDB 网关里的 `guji` 数据源 | `api/`；只走 HTTP |
 
 ## 依赖规则
 
 ```
             api/
    ┌─────┬────┴────┬──────┐
-dataset/ benchmark/ engines/* mcp/
+dataset/ benchmark/ engines/* mcp/ compat/
 ```
 
 - 只许依赖 `api/`。`benchmark/` 读 `dataset/` 的**文件**，不 import 它的代码。
-- `benchmark/`、`mcp/` 与引擎之间只走 HTTP，不 import 任何引擎代码；换引擎不改它们一行。
+- `benchmark/`、`mcp/`、`compat/` 与引擎之间只走 HTTP，不 import 任何引擎代码；换引擎不改它们一行。
 - 一个引擎不 import 另一个引擎。
 - 改接口先改 `api/`（带版本号和变更记录），再改其他部分。
 

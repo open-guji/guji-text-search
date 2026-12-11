@@ -1,0 +1,970 @@
+{
+ "benchmark": "0.1.1",
+ "started": "2026-12-11T13:03:48+00:00",
+ "seconds": 381.4,
+ "engine": "manticore-29.9.0+guji-0.4.1",
+ "versions": {
+  "spec": "0.6.0",
+  "engine": "manticore-29.9.0+guji-0.4.1",
+  "corpus": "book-text@c76c233",
+  "normalizer": "charmap@66e5a872",
+  "bookmeta": "book-index@bb42b20502a"
+ },
+ "dataset": {
+  "snapshot": "book-text@c76c233",
+  "normalizer": "charmap@66e5a872"
+ },
+ "corpus_match": true,
+ "machine": {
+  "说明": "这是跑分程序所在机器；引擎在别处时，引擎机器配置须另行填写 engine_host",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "memory_gib": 15.7,
+  "disks": "NAME  ROTA   SIZE MODEL\nzram0    0     0B \nvda      1   256G \nvdb      1   9.8M \nvdc      1 320.4M \nvdd      1  49.9M \nvde      1   772K \nvdf      1   8.6M \nvdg      1   9.8M \nvdh      1   9.8M",
+  "kernel": "6.18.44-fc-v1523",
+  "python": "3.13.18",
+  "cgroup_memory_max": null,
+  "target": "http://127.0.0.1:19309"
+ },
+ "engine_host": "",
+ "level": "未跑全 S1–S5、S8，不评等级",
+ "requests": 1214,
+ "schema_failures": [],
+ "suites": {
+  "S3-near": {
+   "suite": "S3-near",
+   "scored": 30,
+   "passed": 30,
+   "ok": true,
+   "rows": [
+    {
+     "id": "N01",
+     "q": "學而習之",
+     "seconds": 6.942,
+     "want": 2508,
+     "ok": true,
+     "got": 2508,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N02",
+     "q": "學而時時習之",
+     "seconds": 0.223,
+     "want": 234,
+     "ok": true,
+     "got": 234,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N03",
+     "q": "學而時學之",
+     "seconds": 0.332,
+     "want": 276,
+     "ok": true,
+     "got": 276,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N04",
+     "q": "學而不思罔",
+     "seconds": 0.338,
+     "want": 169,
+     "ok": true,
+     "got": 169,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N05",
+     "q": "學而不思之則罔",
+     "seconds": 0.093,
+     "want": 104,
+     "ok": true,
+     "got": 104,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N06",
+     "q": "學而不思則亡",
+     "seconds": 0.126,
+     "want": 119,
+     "ok": true,
+     "got": 119,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N07",
+     "q": "己所不欲施於人",
+     "seconds": 0.456,
+     "want": 231,
+     "ok": true,
+     "got": 231,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N08",
+     "q": "己所不欲勿施之於人",
+     "seconds": 0.244,
+     "want": 228,
+     "ok": true,
+     "got": 228,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N09",
+     "q": "己所不欲勿加於人",
+     "seconds": 0.231,
+     "want": 228,
+     "ok": true,
+     "got": 228,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N10",
+     "q": "三人行必有我師",
+     "seconds": 0.359,
+     "want": 175,
+     "ok": true,
+     "got": 175,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N11",
+     "q": "三人同行必有我師焉",
+     "seconds": 0.092,
+     "want": 103,
+     "ok": true,
+     "got": 103,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N12",
+     "q": "三人行必有吾師焉",
+     "seconds": 0.096,
+     "want": 97,
+     "ok": true,
+     "got": 97,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N13",
+     "q": "溫故知新",
+     "seconds": 1.158,
+     "want": 515,
+     "ok": true,
+     "got": 515,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N14",
+     "q": "溫故而後知新",
+     "seconds": 0.188,
+     "want": 168,
+     "ok": true,
+     "got": 168,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N15",
+     "q": "溫故以知新",
+     "seconds": 0.581,
+     "want": 496,
+     "ok": true,
+     "got": 496,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N16",
+     "q": "有朋遠方來",
+     "seconds": 0.337,
+     "want": 173,
+     "ok": true,
+     "got": 173,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N17",
+     "q": "有朋自遠方而來",
+     "seconds": 0.187,
+     "want": 147,
+     "ok": true,
+     "got": 147,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N18",
+     "q": "有朋自遠方至",
+     "seconds": 0.167,
+     "want": 148,
+     "ok": true,
+     "got": 148,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N19",
+     "q": "天行健君子自強不息",
+     "seconds": 0.659,
+     "want": 274,
+     "ok": true,
+     "got": 274,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N20",
+     "q": "天行健君子以自強而不息",
+     "seconds": 0.279,
+     "want": 264,
+     "ok": true,
+     "got": 264,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N21",
+     "q": "天行健君子以自強不止",
+     "seconds": 0.345,
+     "want": 264,
+     "ok": true,
+     "got": 264,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N22",
+     "q": "君子喻義",
+     "seconds": 2.838,
+     "want": 999,
+     "ok": true,
+     "got": 999,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N23",
+     "q": "君子喻於大義",
+     "seconds": 0.138,
+     "want": 117,
+     "ok": true,
+     "got": 117,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N24",
+     "q": "君子喻於利",
+     "seconds": 0.164,
+     "want": 132,
+     "ok": true,
+     "got": 132,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N25",
+     "q": "逝者如斯",
+     "seconds": 1.668,
+     "want": 731,
+     "ok": true,
+     "got": 731,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N26",
+     "q": "逝者如是斯夫",
+     "seconds": 0.176,
+     "want": 179,
+     "ok": true,
+     "got": 179,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N27",
+     "q": "逝者如此夫",
+     "seconds": 0.416,
+     "want": 280,
+     "ok": true,
+     "got": 280,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N28",
+     "q": "不義富且貴",
+     "seconds": 0.37,
+     "want": 177,
+     "ok": true,
+     "got": 177,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N29",
+     "q": "不義而又富且貴",
+     "seconds": 0.139,
+     "want": 109,
+     "ok": true,
+     "got": 109,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    },
+    {
+     "id": "N30",
+     "q": "不義而富且賤",
+     "seconds": 0.108,
+     "want": 109,
+     "ok": true,
+     "got": 109,
+     "duplicates": 0,
+     "capped": false,
+     "missing": [],
+     "extra": []
+    }
+   ]
+  },
+  "S8-terms": {
+   "suite": "S8-terms",
+   "scored": 31,
+   "passed": 31,
+   "capped": 0,
+   "ok": true,
+   "ok_by_mode": {
+    "exact": true,
+    "plain": true
+   },
+   "rows": [
+    {
+     "id": "T01",
+     "q": "孔子 孟子",
+     "mode": "plain",
+     "seconds": 13.577,
+     "want_passages": 12763,
+     "want_books": 1752,
+     "ok": true,
+     "got_passages": 12763,
+     "got_books": 1752,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T02",
+     "q": "孔子 -孟子",
+     "mode": "plain",
+     "seconds": 26.285,
+     "want_passages": 55601,
+     "want_books": 3393,
+     "ok": true,
+     "got_passages": 55601,
+     "got_books": 3393,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T03",
+     "q": "舉人 知縣",
+     "mode": "plain",
+     "seconds": 1.846,
+     "want_passages": 3371,
+     "want_books": 339,
+     "ok": true,
+     "got_passages": 3371,
+     "got_books": 339,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T04",
+     "q": "舉人 -知縣",
+     "mode": "plain",
+     "seconds": 7.166,
+     "want_passages": 12994,
+     "want_books": 1515,
+     "ok": true,
+     "got_passages": 12994,
+     "got_books": 1515,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T05",
+     "q": "學而 時習之",
+     "mode": "plain",
+     "seconds": 0.561,
+     "want_passages": 260,
+     "want_books": 159,
+     "ok": true,
+     "got_passages": 260,
+     "got_books": 159,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T06",
+     "q": "\"學而時習之\"",
+     "mode": "plain",
+     "seconds": 0.407,
+     "want_passages": 227,
+     "want_books": 147,
+     "ok": true,
+     "got_passages": 227,
+     "got_books": 147,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T07",
+     "q": "“学而时习之”",
+     "mode": "plain",
+     "seconds": 0.411,
+     "want_passages": 227,
+     "want_books": 147,
+     "ok": true,
+     "got_passages": 227,
+     "got_books": 147,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T08",
+     "q": "+諸葛亮 +劉備",
+     "mode": "plain",
+     "seconds": 1.052,
+     "want_passages": 503,
+     "want_books": 185,
+     "ok": true,
+     "got_passages": 503,
+     "got_books": 185,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T09",
+     "q": "诸葛亮 刘备",
+     "mode": "plain",
+     "seconds": 0.794,
+     "want_passages": 503,
+     "want_books": 185,
+     "ok": true,
+     "got_passages": 503,
+     "got_books": 185,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T10",
+     "q": "曹操 -劉備",
+     "mode": "plain",
+     "seconds": 4.06,
+     "want_passages": 4807,
+     "want_books": 1026,
+     "ok": true,
+     "got_passages": 4807,
+     "got_books": 1026,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T11",
+     "q": "李白 杜甫",
+     "mode": "plain",
+     "seconds": 1.672,
+     "want_passages": 1114,
+     "want_books": 356,
+     "ok": true,
+     "got_passages": 1114,
+     "got_books": 356,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T12",
+     "q": "蘇軾 -黃庭堅",
+     "mode": "plain",
+     "seconds": 3.882,
+     "want_passages": 7037,
+     "want_books": 902,
+     "ok": true,
+     "got_passages": 7037,
+     "got_books": 902,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T13",
+     "q": "仁 義",
+     "mode": "plain",
+     "seconds": 90.293,
+     "want_passages": 109844,
+     "want_books": 4515,
+     "ok": true,
+     "got_passages": 109844,
+     "got_books": 4515,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T14",
+     "q": "仁 -義",
+     "mode": "plain",
+     "seconds": 91.496,
+     "want_passages": 137857,
+     "want_books": 4917,
+     "ok": true,
+     "got_passages": 137857,
+     "got_books": 4917,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T15",
+     "q": "天 地 玄 黃 宇 宙 洪 荒",
+     "mode": "plain",
+     "seconds": 0.172,
+     "want_passages": 14,
+     "want_books": 12,
+     "ok": true,
+     "got_passages": 14,
+     "got_books": 12,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T16",
+     "q": "王安石 司馬光",
+     "mode": "plain",
+     "seconds": 1.592,
+     "want_passages": 1222,
+     "want_books": 244,
+     "ok": true,
+     "got_passages": 1222,
+     "got_books": 244,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T17",
+     "q": "周公 -孔子 -孟子",
+     "mode": "plain",
+     "seconds": 25.943,
+     "want_passages": 25970,
+     "want_books": 2671,
+     "ok": true,
+     "got_passages": 25970,
+     "got_books": 2671,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T18",
+     "q": "史記 漢書 後漢書",
+     "mode": "plain",
+     "seconds": 4.892,
+     "want_passages": 2913,
+     "want_books": 448,
+     "ok": true,
+     "got_passages": 2913,
+     "got_books": 448,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T19",
+     "q": "春秋 左傳 -公羊",
+     "mode": "plain",
+     "seconds": 8.731,
+     "want_passages": 10545,
+     "want_books": 1029,
+     "ok": true,
+     "got_passages": 10545,
+     "got_books": 1029,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T20",
+     "q": "陶淵明 菊",
+     "mode": "plain",
+     "seconds": 1.11,
+     "want_passages": 315,
+     "want_books": 203,
+     "ok": true,
+     "got_passages": 315,
+     "got_books": 203,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T21",
+     "q": "道可道 -非常道",
+     "mode": "plain",
+     "seconds": 0.135,
+     "want_passages": 37,
+     "want_books": 31,
+     "ok": true,
+     "got_passages": 37,
+     "got_books": 31,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T22",
+     "q": "子曰 學而 -有朋",
+     "mode": "plain",
+     "seconds": 6.052,
+     "want_passages": 3382,
+     "want_books": 962,
+     "ok": true,
+     "got_passages": 3382,
+     "got_books": 962,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T23",
+     "q": "孔子 孔子",
+     "mode": "plain",
+     "seconds": 15.692,
+     "want_passages": 68364,
+     "want_books": 3519,
+     "ok": true,
+     "got_passages": 68364,
+     "got_books": 3519,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T24",
+     "q": "不存在的測試字符串甲乙丙丁 孔子",
+     "mode": "plain",
+     "seconds": 0.004,
+     "want_passages": 0,
+     "want_books": 0,
+     "ok": true,
+     "got_passages": 0,
+     "got_books": 0,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T25",
+     "q": "學-而",
+     "mode": "plain",
+     "seconds": 8.537,
+     "want_passages": 14487,
+     "want_books": 2363,
+     "ok": true,
+     "got_passages": 14487,
+     "got_books": 2363,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T26",
+     "q": "孔子 ，。",
+     "mode": "plain",
+     "seconds": 15.066,
+     "want_passages": 68364,
+     "want_books": 3519,
+     "ok": true,
+     "got_passages": 68364,
+     "got_books": 3519,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T27",
+     "q": "爲政 以德",
+     "mode": "exact",
+     "seconds": 0.12,
+     "want_passages": 74,
+     "want_books": 48,
+     "ok": true,
+     "got_passages": 74,
+     "got_books": 48,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T28",
+     "q": "為政 -爲政",
+     "mode": "exact",
+     "seconds": 5.426,
+     "want_passages": 19215,
+     "want_books": 2188,
+     "ok": true,
+     "got_passages": 19215,
+     "got_books": 2188,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T29",
+     "q": "書籍 -书籍",
+     "mode": "exact",
+     "seconds": 2.244,
+     "want_passages": 3612,
+     "want_books": 1128,
+     "ok": true,
+     "got_passages": 3612,
+     "got_books": 1128,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T30",
+     "q": "學而 -学而",
+     "mode": "exact",
+     "seconds": 3.204,
+     "want_passages": 14324,
+     "want_books": 2310,
+     "ok": true,
+     "got_passages": 14324,
+     "got_books": 2310,
+     "diff_books": 0,
+     "diff_sample": {}
+    },
+    {
+     "id": "T31",
+     "q": "孔子 孟子",
+     "mode": "exact",
+     "seconds": 3.882,
+     "want_passages": 12763,
+     "want_books": 1752,
+     "ok": true,
+     "got_passages": 12763,
+     "got_books": 1752,
+     "diff_books": 0,
+     "diff_sample": {}
+    }
+   ]
+  },
+  "S5-behavior": {
+   "suite": "S5-behavior",
+   "scored": 23,
+   "passed": 23,
+   "ok": true,
+   "rows": [
+    {
+     "id": "B01",
+     "name": "无可检索字报 bad_query",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B02",
+     "name": "未知模式报 bad_query",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B03",
+     "name": "limit 越界",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B04",
+     "name": "超 64 字截断",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B05",
+     "name": "near 短查询等同 plain 并提示",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B06",
+     "name": "版本回显与语料一致",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B07",
+     "name": "游标翻完不重不漏（平铺）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B08",
+     "name": "游标翻完不重不漏（按书）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B09",
+     "name": "坏游标报 bad_query",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B10",
+     "name": "books 限定只出这些书",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B11",
+     "name": "exact 不多于 plain 不多于 near",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B12",
+     "name": "fetch 引文标识找回命中",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B13",
+     "name": "fetch 不存在报 not_found",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B14",
+     "name": "所有成功响应符合 Schema",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B15",
+     "name": "只有排除短语报 bad_query（0.4.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B16",
+     "name": "超过 8 个短语报 bad_query（0.4.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B17",
+     "name": "near 多短语报 bad_query（0.4.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B18",
+     "name": "引号短语与不加引号相同（0.4.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B19",
+     "name": "sort=order 书按书 id 递增，书与计数同默认（0.5.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B20",
+     "name": "未知 period 报 bad_query（0.5.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B21",
+     "name": "year_from 大于 year_to 报 bad_query（0.5.0）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B22",
+     "name": "period 筛选只去书、不改书内计数（0.5.0，无元数据的引擎应回 unsupported）",
+     "ok": true,
+     "why": []
+    },
+    {
+     "id": "B23",
+     "name": "year 筛选只去书、不改书内计数（0.5.0，无元数据的引擎应回 unsupported）",
+     "ok": true,
+     "why": []
+    }
+   ]
+  }
+ },
+ "summary": {
+  "S3-near": "30/30",
+  "S8-terms": "31/31",
+  "S5-behavior": "23/23"
+ }
+}

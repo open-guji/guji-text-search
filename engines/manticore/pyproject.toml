@@ -1,6 +1,6 @@
 [project]
 name = "guji-manticore"
-version = "0.4.0"
+version = "0.4.1"
 description = "古籍全文搜索的 Manticore 引擎实现（api/ 规范）"
 requires-python = ">=3.10"
 license = "Apache-2.0"

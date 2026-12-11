@@ -277,20 +277,74 @@ def _pct(xs, p):
     return round(xs[min(len(xs) - 1, int(len(xs) * p))], 1) if xs else None
 
 
-def suite_perf(client, ds, cold_cmd=None, progress=print):
+def _timed(client, q, mode):
+    status, body, ms = client.search(q=q, mode=mode, limit=10)
+    return status, ms
+
+
+def _load(make_client, queries, conc, seconds):
+    """conc 个客户端各自循环发查询 seconds 秒（仿 CBDB fairbench.py 的 load）。
+    引擎排队满回的 503 busy、限流回的 429 是设计内的卸载，记进 shed，不算错误。"""
+    import threading
+    lat, errors, shed, stop = [], [], [], threading.Event()
+    lock = threading.Lock()
+
+    def worker(i):
+        c, k = make_client(), i
+        while not stop.is_set():
+            q = queries[k % len(queries)]
+            k += 1
+            status, body, ms = c.search(q=q, mode='plain', limit=10)
+            code = ((body or {}).get('error') or {}).get('code') if isinstance(body, dict) else None
+            with lock:
+                if status == 200:
+                    lat.append(ms)
+                elif (status, code) in ((503, 'busy'), (429, 'rate_limited'), (429, 'too_many_concurrent')):
+                    shed.append(code)
+                else:
+                    errors.append(status)
+
+    ts = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(conc)]
+    t0 = time.perf_counter()
+    for t in ts:
+        t.start()
+    time.sleep(seconds)
+    stop.set()
+    for t in ts:
+        t.join(timeout=300)
+    took = time.perf_counter() - t0
+    return {'concurrency': conc, 'seconds': round(took, 1), 'searches': len(lat),
+            'per_sec': round(len(lat) / took, 2) if took else None, 'p50_ms': _pct(lat, .5),
+            'p95_ms': _pct(lat, .95), 'max_ms': round(max(lat), 1) if lat else None,
+            'shed': len(shed), 'errors': len(errors), 'error_statuses': sorted(set(errors))[:5]}
+
+
+def _resources(client):
+    """引擎的 /v1/health（要令牌，取不到就是 None）：进程内存、索引大小、建库耗时、主机。"""
+    status, body, _ = client.get('/v1/health')
+    if status != 200:
+        return None
+    return {k: body.get(k) for k in ('process', 'host')} | {'index': {k: (body.get('index') or {}).get(k)
+            for k in ('build_seconds', 'data_mb', 'passages_indexed')}}
+
+
+def suite_perf(client, ds, cold_cmd=None, progress=print, load_seconds=None, make_client=None):
     plan = json.loads((ds / 'suites/S6-perf/plan.json').read_text())
     q1 = {q['id']: q for q in jl(ds / 'suites/S1-plain/queries.jsonl')}
     q3 = {q['id']: q for q in jl(ds / 'suites/S3-near/queries.jsonl')}
     out = {'suite': 'S6-perf', 'budget_ms': plan['budget_ms'], 'cold_cache_dropped': bool(cold_cmd)}
+    if not cold_cmd:
+        out['cold_note'] = '没给 --cold-cmd：「冷」列实际是热缓存，只能当首次查询看'
+    todo = [(mode, (q3 if mode == 'near' else q1)[qid]) for mode, ids in plan['cold'].items() for qid in ids]
+    todo += [('plain', {'id': f'CBDB{i + 1:02d}', 'q': q}) for i, q in enumerate(plan.get('cbdb', []))]
     cold = []
-    for mode, ids in plan['cold'].items():
-        for qid in ids:
-            q = (q3 if mode == 'near' else q1)[qid]
-            if cold_cmd:
-                subprocess.run(cold_cmd, shell=True, check=True)
-            status, body, ms = client.search(q=q['q'], mode=mode, limit=10)
-            cold.append({'id': qid, 'q': q['q'], 'mode': mode, 'status': status, 'ms': round(ms, 1),
-                         'over_budget': ms > plan['budget_ms'][mode] or status != 200})
+    for mode, q in todo:
+        if cold_cmd:
+            subprocess.run(cold_cmd, shell=True, check=True)
+        status, ms = _timed(client, q['q'], mode)
+        warm = sorted(_timed(client, q['q'], mode)[1] for _ in range(3))[1]
+        cold.append({'id': q['id'], 'q': q['q'], 'mode': mode, 'status': status, 'ms': round(ms, 1),
+                     'warm_ms': round(warm, 1), 'over_budget': ms > plan['budget_ms'][mode] or status != 200})
     out['cold'] = cold
     warm = []
     for q in q1.values():
@@ -301,5 +355,19 @@ def suite_perf(client, ds, cold_cmd=None, progress=print):
     out['warm'] = {'n': len(warm), 'errors': errors, 'p50_ms': _pct(ok_ms, .5), 'p95_ms': _pct(ok_ms, .95),
                    'max_ms': round(max(ok_ms), 1) if ok_ms else None,
                    'mean_ms': round(statistics.mean(ok_ms), 1) if ok_ms else None}
-    out['ok'] = not errors and not any(c['over_budget'] for c in cold)
+    out['resources_before'] = _resources(client)
+    load = plan.get('load')
+    out['load'] = []
+    if load and make_client and load_seconds != 0:
+        qs = plan['cbdb'] if load.get('queries') == 'cbdb' else [q['q'] for q in q1.values()]
+        secs = load_seconds or load['seconds']
+        for conc in load['concurrency']:
+            if cold_cmd:
+                subprocess.run(cold_cmd, shell=True, check=True)
+            r = _load(make_client, qs, conc, secs)
+            out['load'].append(r)
+            progress(f'S6 并发 {conc}：{r["per_sec"]} 次/秒，p95 {r["p95_ms"]} ms，卸载 {r["shed"]}，错误 {r["errors"]}')
+        out['resources_after_load'] = _resources(client)
+    load_errors = sum(r['errors'] for r in out['load'])
+    out['ok'] = not errors and not load_errors and not any(c['over_budget'] for c in cold)
     return out

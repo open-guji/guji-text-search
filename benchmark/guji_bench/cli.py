@@ -74,6 +74,7 @@ def main(argv=None):
     ap.add_argument('--suites', default='S1,S2,S3,S4,S5,S8')
     ap.add_argument('--cold-cmd', help='S6 每条冷查询前执行的清缓存命令，如 "sync; echo 3 | sudo tee /proc/sys/vm/drop_caches"')
     ap.add_argument('--engine-host', default='', help='引擎所在机器的配置（人写），引擎不在本机时必填')
+    ap.add_argument('--load-seconds', type=float, help='S6 每档并发压测的秒数（默认取 plan.json，0 不压测）')
     ap.add_argument('--out', type=Path)
     ap.add_argument('--timeout', type=float, default=120)
     ap.add_argument('--header', action='append', default=[], help='加请求头，如 "X-FT-Token: …"（引擎要令牌时用），可多次')
@@ -105,7 +106,9 @@ def main(argv=None):
     if 'S7' in want:
         log('S7 …'); res['S7-source'] = suite_source(client, a.dataset, log)
     if 'S6' in want:
-        log('S6 …'); res['S6-perf'] = suite_perf(client, a.dataset, a.cold_cmd, log)
+        log('S6 …'); res['S6-perf'] = suite_perf(
+            client, a.dataset, a.cold_cmd, log, load_seconds=a.load_seconds,
+            make_client=lambda: Client(a.url, timeout=a.timeout, headers=headers))
 
     report = {
         'benchmark': __version__, 'started': started.isoformat(timespec='seconds'),

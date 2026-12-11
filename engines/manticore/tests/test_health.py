@@ -61,6 +61,8 @@ def test_health_detail_needs_token_and_reports():
         assert s['count'] == 4 and s['codes'] == {'200': 3, '504:timeout': 1}
         assert s['p50_ms'] is not None
         assert h['queue']['waiting'] == 0 and 'disk_free_mb' in h['host']
+        assert h['process']['http_rss_mb'] > 0 and 'searchd_rss_mb' in h['process']   # 给 S6 报告
+        assert h['index']['build_seconds'] is None and h['index']['data_mb'] == {}
         eng.searchd = 'down'
         assert _get(base, '/v1/health', {'X-FT-Token': 't'})[1]['ok'] is False
         eng.searchd, eng.complete = 'ok', False

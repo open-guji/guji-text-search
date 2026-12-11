@@ -82,6 +82,11 @@
         "snapshot": {
           "type": "string"
         },
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "description": "标识前缀（0.7.0）；没有这一项按 guji"
+        },
         "books": {
           "type": "integer"
         },

@@ -1,5 +1,7 @@
 """装载器：guji（book-text＋book-index）与 jsonl（CBDB 格式）都装成同样的书记录；标题树解析。"""
 import json
+
+import pytest
 from pathlib import Path
 
 from guji_search_ref.loaders import book_passages, corpus_dict, open_loader, toc_path
@@ -77,12 +79,12 @@ def test_toc_tree():
 
 
 CBDB = [
-    {'id': 'd59jsonl0001', 'title': '江南通志', 'author': '尹繼善', 'period': '清', 'year': 1737,
+    {'id': 'jiangnan_TZ', 'title': '江南通志', 'author': '尹繼善', 'period': '清', 'year': 1737,
      'pages': ['乾隆元年 舉人 李安仁 授知縣。', '# 非標題\n水利志：修築隄岸。', '鄭成功入崇明界。'],
      'sections': [{'title': '卷一!選舉', 'start_page': 1, 'end_page': 2}, {'title': '卷二!兵事', 'start_page': 3}]},
-    {'id': 'd59jsonl0002', 'title': '某書', 'authors': [{'name': '甲', 'role': '注'}], 'period': 'song',
+    {'id': 'mou-shu', 'title': '某書', 'authors': [{'name': '甲', 'role': '注'}], 'period': 'song',
      'edition': 'v2', 'chapters': [{'id': '001', 'text': '# 序\n\n學而時習之。'}]},
-    {'id': 'd59jsonl0003', 'title': '無朝代', 'period': '火星', 'pages': ['天地玄黃。']},
+    {'id': 'x3', 'title': '無朝代', 'period': '火星', 'pages': ['天地玄黃。']},
 ]
 
 
@@ -92,7 +94,7 @@ def test_jsonl_loader(tmp_path):
     ld = open_loader('jsonl', path=p)
     assert ld.snapshot().startswith('jsonl:books@')
     recs = {r.id: r for r in map(ld.load, ld.units())}
-    a = recs['d59jsonl0001']
+    a = recs['jiangnan_TZ']
     assert [c for c, _ in a.chapters] == ['0001', '0002', '0003']
     assert a.chapters[0][1].startswith('### 選舉\n\n乾隆元年')       # 「卷一!選舉」= 第 2 级
     assert a.chapters[1][1].startswith('＃ 非標題')                          # 正文里的 # 行被转义
@@ -102,12 +104,28 @@ def test_jsonl_loader(tmp_path):
     assert [t[4] for t in toc if t[2]] == []                      # 页首标题并入章节点
     assert [t[4] for t in toc] == ['選舉', '0002', '兵事']
     assert all(h == 0 for *_x, h, _t in ps[1:2])
-    b = recs['d59jsonl0002']
+    b = recs['mou-shu']
     assert b.edition == 'v2' and b.meta['authors'] == [{'name': '甲', 'role': '注'}] and b.meta['period'] == 'song'
-    c = recs['d59jsonl0003']
+    c = recs['x3']
     assert 'period' not in c.meta and c.meta['dynasty'] == '火星'
     # 参考实现能直接查
-    idx = NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot())
+    assert ld.namespace == 'books'                                # 命名空间默认取文件名
+    idx = NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace)
     st, body = idx.handle('/v1/search', {'q': '舉人 知縣', 'group': 'none'})
     assert st == 200 and body['total']['passages'] == 1
-    assert body['hits'][0]['id'] == 'guji:d59jsonl0001.default:0001.1'
+    pid = body['hits'][0]['id']
+    assert pid == 'books:jiangnan_TZ.default:0001.1'
+    assert idx.handle('/v1/fetch', {'id': pid})[0] == 200
+    assert idx.handle('/v1/fetch', {'id': pid.replace('books:', 'guji:')})[0] == 404
+    assert idx.handle('/v1/capabilities', {})[1]['corpus']['namespace'] == 'books'
+
+
+def test_jsonl_bad_ids(tmp_path):
+    p = tmp_path / '2024 Demo.jsonl'
+    p.write_text(json.dumps({'id': 'a.b', 'pages': ['x']}) + '\n')
+    ld = JsonlLoader(p)
+    assert ld.namespace == 'x-2024-demo'
+    with pytest.raises(ValueError):
+        ld.units()
+    with pytest.raises(ValueError):
+        JsonlLoader(p, namespace='Bad')

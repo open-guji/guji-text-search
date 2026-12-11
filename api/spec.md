@@ -1,6 +1,6 @@
 # 古籍正文全文搜索接口规范
 
-版本 **0.6.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+版本 **0.7.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
 「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
 
 本规范只管**正文全文**。书名、作者、朝代等元数据不在这里：全文接口只返回书 id，调用方要按书筛就先用元数据搜索拿到书 id，再传给 `books`。
@@ -12,7 +12,7 @@
 ## 1. 文本模型
 
 ### 1.1 语料
-语料是一份固定快照（如 `book-text@c76c233`）。每部书有一个书 id（小写字母数字 8–16 位，现有书多为 12 位，少数 10 位），每部书有若干**版本**（`default` 为默认版本），每个版本有若干**章**（一章一个 Markdown 文件，章号即文件名去掉 `.md`，如 `001`）。
+语料是一份固定快照（如 `book-text@c76c233`），有一个**命名空间**（标识前缀，小写字母开头，小写字母数字与 `-`，至多 32 个；本库语料是 `guji`，换别的文本建库时另起，如 `cbdb-demo`，0.7.0）。每部书有一个书 id（字母数字与 `_`、`-`，1–64 个，大小写有别；本库的书是小写字母数字 8–16 位），每部书有若干**版本**（`default` 为默认版本），每个版本有若干**章**（一章一个 Markdown 文件，章号即文件名去掉 `.md`，如 `001`）。
 
 章文件按 UTF-8 读入，`\r\n`、`\r` 统一成 `\n`（`read_chapter`）。之后所有偏移都基于这个规范化后的文本。
 
@@ -43,13 +43,14 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 ## 2. 稳定标识
 
 ```
-guji:<书id>.<版本>                     一部书的一个版本
-guji:<书id>.<版本>:<章>                一章
-guji:<书id>.<版本>:<章>.<段序号>        一段
-guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命中
+<命名空间>:<书id>.<版本>                     一部书的一个版本
+<命名空间>:<书id>.<版本>:<章>                一章
+<命名空间>:<书id>.<版本>:<章>.<段序号>        一段
+<命名空间>:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命中
 ```
-例：`guji:d59df01avcw0.default:001.3@學而時習之[1]`。语法见 [`schema/defs.json`](schema/defs.json) 的 `ref`，解析见参考实现 `parse_ref`。
+例：`guji:d59df01avcw0.default:001.3@學而時習之[1]`；别的语料如 `cbdb-demo:lunyu.default:0001.0`。语法见 [`schema/defs.json`](schema/defs.json) 的 `ref`，解析见参考实现 `parse_ref`。
 
+- 命名空间由引擎声明（`capabilities.corpus.namespace`，没有这一项按 `guji`）；`fetch` 收到别的命名空间的标识回 `not_found`。
 - 版本、章号只许字母数字、`_`、`-`。
 - **引文**取命中范围内的原字流（只含可检索字、不含标点）；**第几次**是这串字在该段原字流里第几次出现（从 1 数，重叠也算）。文本改了标点或别处的字，偏移会错，引文大多仍能找回（同 W3C TextQuoteSelector 的思路）。
 - 同一快照内标识不变。换快照后，未改动的章内标识不变；改动过的章可能重新切段，所以须以引文为准重新定位。
@@ -133,7 +134,7 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 `GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）。对应 CTS `GetValidReff`、DTS Navigation。
 
 ### 4.5 `capabilities`（[`capabilities`](schema/capabilities.json)）
-声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`filters`（0.5.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、书数、段数）、`versions`。
+声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`filters`（0.5.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、命名空间（0.7.0）、书数、段数）、`versions`。
 
 ### 4.6 书目筛选（0.5.0 起）
 `period`、`year_from`、`year_to` 按**书**筛选，与 `books` 是 AND；筛选只去掉书，不改变留下的书里的命中段与计数。判定见参考实现 [`bookmeta.py`](reference/guji_search_ref/bookmeta.py)：
@@ -201,6 +202,10 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 ---
 
 ## 变更
+
+### 0.7.0（2026-12-11）
+- 标识前缀改为语料的命名空间（§2），`guji` 语料的标识一个不变；`capabilities.corpus.namespace`。
+- 书 id 放宽为字母数字与 `_`、`-`，1–64 个，大小写有别（可直接用 CBDB 等别家语料的书 id，如 `lunyu`）。
 
 ### 0.6.0（2026-12-11）
 - 限流（§4.7）：错误码 `rate_limited`、`budget_exceeded`、`too_many_concurrent`（429），`RateLimit-*`、`Retry-After` 响应头，可选的 `/v1/limits`。

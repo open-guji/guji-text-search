@@ -112,7 +112,7 @@ class App:
     def page(self, db, book, page, ip):
         """page：「章.段序号」（搜索结果 meta.page_no），或完整段标识。"""
         self._db(db)
-        pid = page if page.startswith('guji:') else f'guji:{book}.default:{page}'
+        pid = self.up.pid(book, page)
         try:
             body, headers = self.up.ok('/v1/fetch', {'id': pid}, ip)
         except CompatError as e:

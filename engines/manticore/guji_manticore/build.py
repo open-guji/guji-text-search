@@ -101,7 +101,7 @@ def build_store(loader, data, jobs=4, commit=''):
     c.executescript(INDEXES)
     meta = {'snapshot': loader.snapshot(), 'commit': commit, 'normalizer': g.charmap_version(),
             'books': str(len(book_no)), 'passages': str(pid), 'searchable_characters': str(chars),
-            'loader': type(loader).__name__,
+            'loader': type(loader).__name__, 'namespace': getattr(loader, 'namespace', 'guji'),
             'built': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'seconds': str(round(time.time() - t0))}
     c.executemany('INSERT INTO meta VALUES (?, ?)', meta.items())
     c.commit()
@@ -193,6 +193,7 @@ def main(argv=None):
     ap.add_argument('--text-root', type=Path, help='guji 装载器：book-text 检出')
     ap.add_argument('--book-index', type=Path, help='guji 装载器：book-index 检出（给题名、作者、时代；可不给）')
     ap.add_argument('--jsonl', type=Path, help='改用 jsonl 装载器（CBDB 格式），与 --text-root 二选一')
+    ap.add_argument('--namespace', help='标识前缀（jsonl 装载器用；默认取文件名）')
     ap.add_argument('--commit', default='unknown')
     ap.add_argument('--bin', default=os.environ.get('MANTICORE_BIN'))
     ap.add_argument('--port', type=int, default=19308)
@@ -203,7 +204,7 @@ def main(argv=None):
         return tsv(data)
     def store():
         if a.jsonl:
-            loader = open_loader('jsonl', path=a.jsonl)
+            loader = open_loader('jsonl', path=a.jsonl, namespace=a.namespace)
         elif a.text_root:
             loader = open_loader('guji', text_root=a.text_root, commit=a.commit, book_index=a.book_index)
         else:

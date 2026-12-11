@@ -19,6 +19,7 @@ class GujiLoader:
         self.commit = commit or ''
         self.book_index = book_index
         self.editions = tuple(editions)
+        self.namespace = 'guji'
 
     def snapshot(self):
         return f'book-text@{self.commit[:7]}' if self.commit else 'book-text'

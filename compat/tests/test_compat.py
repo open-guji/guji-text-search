@@ -173,3 +173,20 @@ def test_mapping():
         period_key('火星')
     p = to_params('舉人 -知縣', 'order', {'period': '明', 'year_from': '1400'})
     assert p['q'] == '舉人 -知縣' and p['sort'] == 'order' and p['period'] == 'ming' and p['year_from'] == 1400
+
+
+def test_other_namespace_upstream():
+    """上游是别的语料（命名空间 cbdb-demo，规范 0.7.0）：取段按上游声明的命名空间拼标识。"""
+    from guji_search_ref.loaders import corpus_dict
+    from guji_search_ref.loaders.jsonl import JsonlLoader
+    ld = JsonlLoader(FIX / 'cbdb-demo.jsonl', namespace='cbdb-demo')
+    srv, url = start_background(NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace))
+    try:
+        up = Upstream(url)
+        assert up.namespace() == 'cbdb-demo' and up.pid('lunyu', '0001.1') == 'cbdb-demo:lunyu.default:0001.1'
+        app = App(up)
+        st, page, _ = app.handle('/v1/databases/guji/books/lunyu/pages/0001.1', {})
+        assert st == 200 and '學而時習之' in page['text'] and page['id'] == 'cbdb-demo:lunyu.default:0001.1'
+        assert app.handle('/v1/databases/guji/books/Gz_A1', {})[0] == 200
+    finally:
+        srv.shutdown()

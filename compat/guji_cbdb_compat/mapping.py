@@ -48,6 +48,28 @@ class Upstream:
 
     def __init__(self, base, token=None, timeout=30):
         self.base, self.token, self.timeout = base.rstrip('/'), token, timeout
+        self._ns = None
+
+    def namespace(self):
+        """上游语料的标识前缀（capabilities.corpus.namespace，规范 0.7.0；旧引擎没有这一项按 guji）。取一次就记住。"""
+        if self._ns is None:
+            try:
+                st, body, _ = self.get('/v1/capabilities')
+            except CompatError:
+                return 'guji'
+            if st != 200:
+                return 'guji'
+            self._ns = (body.get('corpus') or {}).get('namespace') or 'guji'
+        return self._ns
+
+    def pid(self, book, page):
+        """page：「章.段序号」、整数章号（取第 0 段），或完整段标识。"""
+        page = str(page)
+        if ':' in page:
+            return page
+        if '.' not in page:
+            page = f'{int(page):03d}.0' if page.isdigit() else f'{page}.0'
+        return f'{self.namespace()}:{book}.default:{page}'
 
     def get(self, path, params=None, client_ip=None, timeout=None):
         q = urllib.parse.urlencode({k: v for k, v in (params or {}).items() if v is not None})

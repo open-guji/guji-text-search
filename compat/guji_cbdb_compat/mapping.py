@@ -23,23 +23,10 @@ INFO = {
 SCOPES = ('database', 'book', 'section', 'page')
 MAX_LIMIT, MAX_WINDOW = 50, 200
 
-# CBDB 的 period 是上游库里的朝代名；换成本仓的时代键（spec §4.6）。也接受时代键本身。
-DYNASTY = {
-    '先秦': 'pre-qin', '春秋': 'pre-qin', '戰國': 'pre-qin', '战国': 'pre-qin', '周': 'pre-qin',
-    '秦': 'qin-han', '漢': 'qin-han', '汉': 'qin-han', '西漢': 'qin-han', '东汉': 'qin-han', '東漢': 'qin-han', '西汉': 'qin-han',
-    '三國': 'three-kingdoms', '三国': 'three-kingdoms', '魏': 'three-kingdoms', '蜀': 'three-kingdoms', '吳': 'three-kingdoms',
-    '晉': 'jin', '晋': 'jin', '西晉': 'jin', '東晉': 'jin', '西晋': 'jin', '东晋': 'jin',
-    '南北朝': 'nanbeichao', '南朝': 'nanbeichao', '北朝': 'nanbeichao',
-    '隋': 'sui-tang', '唐': 'sui-tang', '隋唐': 'sui-tang',
-    '五代': 'five-dynasties', '五代十國': 'five-dynasties', '五代十国': 'five-dynasties',
-    '宋': 'song', '北宋': 'song', '南宋': 'song',
-    '遼': 'liao-jin-yuan', '辽': 'liao-jin-yuan', '金': 'liao-jin-yuan', '元': 'liao-jin-yuan',
-    '明': 'ming', '清': 'qing', '民國': 'modern', '民国': 'modern', '近代': 'modern', '現代': 'modern', '现代': 'modern',
-}
-PERIOD_ZH = {'pre-qin': '先秦', 'qin-han': '秦漢', 'three-kingdoms': '三國', 'jin': '晉', 'nanbeichao': '南北朝',
-             'sui-tang': '隋唐', 'five-dynasties': '五代', 'song': '宋', 'liao-jin-yuan': '遼金元', 'ming': '明',
-             'qing': '清', 'modern': '民國'}
-PERIODS = list(PERIOD_ZH)
+# CBDB 的 period 是上游库里的朝代名；换成本仓的时代键（spec §4.6）。也接受时代键本身。换算表以 api 参考实现为准。
+from guji_search_ref.bookmeta import DYNASTY, PERIODS  # noqa: E402,F401
+from guji_search_ref.bookmeta import PERIOD_ZH as _ZH  # noqa: E402
+PERIOD_ZH = dict(zip(PERIODS, _ZH))
 
 
 class CompatError(Exception):

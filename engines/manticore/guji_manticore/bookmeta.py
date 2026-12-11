@@ -16,10 +16,8 @@
     python -m guji_manticore.bookmeta --ids /path/to/book-text/index/texts --out book_meta.json --book-index /path/to/book-index
 """
 import argparse
-import glob
 import json
 import math
-import os
 from pathlib import Path
 
 from guji_search_ref.bookmeta import PERIOD_IDX, PERIOD_YEAR, PERIODS  # noqa: F401  时代轴与中值年以 api 参考实现为准
@@ -57,68 +55,14 @@ def load(path):
     return {'source': d.get('source', ''), 'books': {k: tuple(v) for k, v in d['books'].items()}}
 
 
-def _json(f):
-    try:
-        return json.load(open(f))
-    except Exception:
-        return None
-
-
-def _num(v):
-    if isinstance(v, list):
-        v = [x for x in v if isinstance(x, (int, float))]
-        v = v[0] if v else None
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-
-
 def build(book_index, book_ids, source=''):
-    bi = str(book_index)
-    ids = set(book_ids)
-    files = {}
-    for t in ('Work', 'Book', 'Collection'):
-        for f in glob.glob(f'{bi}/{t}/*/*/*/*.json'):
-            i = os.path.basename(f).split('-')[0]
-            if i in ids and i not in files:
-                files[i] = f
-    # 语料比 book-index 旧时，书已被并条：losers→keeper
-    merge = {}
-    for f in glob.glob(f'{bi}/.claude/qa/**/*.json', recursive=True):
-        d = _json(f)
-        if isinstance(d, dict) and isinstance(d.get('merges'), list):
-            for x in d['merges']:
-                if isinstance(x, dict):
-                    for l in x.get('losers', []):
-                        merge[l] = x.get('keeper')
-    for i in ids - set(files):
-        k = merge.get(i)
-        if k:
-            for t in ('Work', 'Book', 'Collection'):
-                g = glob.glob(f'{bi}/{t}/*/*/*/{k}-*.json')
-                if g:
-                    files[i] = g[0]
-                    break
-    ent = {os.path.basename(f).split('-')[0]: f for f in glob.glob(f'{bi}/Entity/*/*/*/*.json')}
+    """book_meta.json 的内容：{书id: [时代序号, 作者年]}。读 book-index 的逻辑在参考实现（装载器共用）。"""
+    from guji_search_ref.loaders.bookindex import read
     out = {}
-    dates = {}
-    for i, f in files.items():
-        d = _json(f) or {}
-        p = PERIOD_IDX.get(d.get('period'))
-        y = None
-        for a in d.get('authors', []):
-            e = a.get('entity_id')
-            if e in ent:
-                if e not in dates:
-                    dates[e] = (_json(ent[e]) or {}).get('dates') or {}
-                dt = dates[e]
-                for k, off in (('death', 0), ('birth', 30), ('floruit', 0)):
-                    v = _num(dt.get(k))
-                    if v is not None:
-                        y = v + off
-                        break
-            if y is not None:
-                break
-        if p is not None or y is not None:
-            out[i] = [p, y]
+    for i, m in read(book_index, book_ids).items():
+        p = PERIOD_IDX.get(m['period'])
+        if p is not None or m['year'] is not None:
+            out[i] = [p, m['year']]
     return {'source': source, 'periods': PERIODS, 'books': out}
 
 

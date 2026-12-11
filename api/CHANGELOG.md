@@ -1,4 +1,15 @@
-# api 变更记录
+# spec 变更记录
+
+本文件是 spec 包（`api/`＋`dataset/`＋`benchmark/`，包名 `guji-search-spec`）的变更记录。规矩见 `docs/packaging-and-release.md`。
+
+## [未发版]
+
+## 0.1.0（2026-12-11）版本重置
+spec 包成立：接口规范、参考实现（`guji_search_ref`）、评测集（`dataset/`）、跑分程序（`guji_bench`）共用一个版本号，一个仓根 `pyproject.toml`。版本号从 0.1.0 重新计起；下面 0.3.0–0.10.0 是重置前 api 的版本号，其中 0.10.0 的内容就是这一版的起点。`guji-bench` 重置前最后是 0.1.1，不再单独编号。响应里的 `spec` 字段现回 `0.1.0`。
+
+---
+
+# 重置前的历史（api 版本号）
 
 ## 0.10.0（2026-12-11）
 `list` 响应带 `book`（书目，引擎有书目时）。`catalog` 的排除短语改为题名、作者都不许出现。

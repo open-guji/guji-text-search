@@ -1,4 +1,4 @@
-"""python -m guji_bench --url http://127.0.0.1:19309 [--dataset ../dataset] [--suites S1,S2,S3,S4,S5,S6,S7,S8] [--out reports/x.json]"""
+"""python -m guji_bench --url http://127.0.0.1:19309 [--dataset ../dataset] [--suites S1,S2,S3,S4,S5,S6,S7,S8,S9] [--out reports/x.json]"""
 import argparse
 import datetime as dt
 import json
@@ -7,7 +7,8 @@ from pathlib import Path
 
 from . import __version__
 from .client import Client
-from .judge import suite_behavior, suite_counts, suite_groups, suite_near, suite_perf, suite_source
+from .judge import (suite_behavior, suite_counts, suite_groups, suite_near, suite_perf, suite_sections, suite_source,
+                    suite_titles)
 from .machine import collect
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -103,6 +104,9 @@ def main(argv=None):
         log('S8 …'); res['S8-terms'] = suite_counts(client, a.dataset, 'S8-terms', 'plain', log)
     if 'S5' in want:
         log('S5 …'); res['S5-behavior'] = suite_behavior(client, a.dataset, corpus, client.schema_failures, log)
+    if 'S9' in want:
+        log('S9 …'); res['S9-sections'] = suite_sections(client, a.dataset, log)
+        res['S9-titles'] = suite_titles(client, a.dataset, log)
     if 'S7' in want:
         log('S7 …'); res['S7-source'] = suite_source(client, a.dataset, log)
     if 'S6' in want:
@@ -121,7 +125,7 @@ def main(argv=None):
         'level': level(res) if {'S1', 'S2', 'S3', 'S4', 'S5', 'S8'} <= want else '未跑全 S1–S5、S8，不评等级',
         'requests': client.calls, 'schema_failures': client.schema_failures, 'suites': res,
     }
-    summary = {k: (f'{v["passed"]}/{v["scored"]}' if 'scored' in v else ('ok' if v['ok'] else '未达标'))
+    summary = {k: ('unsupported' if v.get('unsupported') else f'{v["passed"]}/{v["scored"]}' if 'scored' in v else ('ok' if v['ok'] else '未达标'))
                for k, v in res.items()}
     report['summary'] = summary
     text = json.dumps(report, ensure_ascii=False, indent=1)

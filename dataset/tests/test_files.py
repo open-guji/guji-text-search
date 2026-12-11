@@ -119,3 +119,34 @@ def test_s8_terms():
         assert all(c <= big.get(k, 0) for k, c in by(a).items())
     for qid in ('T01', 'T02', 'T03', 'T13', 'T14', 'T15', 'T27', 'T28'):
         assert by(qid), qid                                          # 这些题都该有命中
+
+
+def test_s9_sections():
+    """S9 章节：target=headings，每条都有命中的标题段；passage_id 是合法段标识。"""
+    qs = jl(S / 'S9-sections/queries.jsonl')
+    ids = {q['id'] for q in qs}
+    assert len(ids) == len(qs)
+    for q in qs:
+        assert q['target'] == 'headings' and q['mode'] == 'plain'
+        assert not g.parse_query(q['q'], q['mode']).truncated
+    seen = set()
+    for r in tsv(S / 'S9-sections/truth.tsv'):
+        assert r['query_id'] in ids and (r['query_id'], r['passage_id']) not in seen
+        seen.add((r['query_id'], r['passage_id']))
+        assert g.parse_ref(r['passage_id']) is not None
+    assert {i for i, _ in seen} == ids                       # 每条都有命中
+
+
+def test_s9_titles():
+    """S9 题名作者：catalog 前 10、名次连续；有目标书的题，目标书在 catalog 里。"""
+    qs = {q['id']: q for q in jl(S / 'S9-titles/queries.jsonl')}
+    assert all(q['kind'] in ('title', 'author') for q in qs.values())
+    got = {}
+    for r in tsv(S / 'S9-titles/catalog.tsv'):
+        assert r['query_id'] in qs and r['field'] in ('title', 'author') and r['match'] in ('exact', 'prefix', 'contains')
+        got.setdefault(r['query_id'], []).append((int(r['rank']), r['book_id']))
+    for qid, rows in got.items():
+        assert [n for n, _ in rows] == list(range(1, len(rows) + 1)) and len(rows) <= 10
+    for qid, q in qs.items():
+        for b in q.get('target_ids', []):
+            assert b in [x for _, x in got.get(qid, [])], (qid, b)

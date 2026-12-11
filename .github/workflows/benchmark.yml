@@ -1,10 +1,10 @@
 name: benchmark
 on:
   pull_request:
-    paths: ['benchmark/**', 'api/**', 'dataset/tools/**', '.github/workflows/benchmark.yml']
+    paths: ['pyproject.toml', 'benchmark/**', 'api/**', 'dataset/tools/**', '.github/workflows/benchmark.yml']
   push:
-    branches: [main]
-    paths: ['benchmark/**', 'api/**', 'dataset/tools/**', '.github/workflows/benchmark.yml']
+    branches: [main, dev]
+    paths: ['pyproject.toml', 'benchmark/**', 'api/**', 'dataset/tools/**', '.github/workflows/benchmark.yml']
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -e 'api[test]' -e 'benchmark[test]'
+      - run: pip install -e '.[test]'
       - run: python -m pytest -q benchmark

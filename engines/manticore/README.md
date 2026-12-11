@@ -35,7 +35,7 @@ tests/          样例语料上与参考引擎对拍、benchmark 达 L3（需 MA
 curl -LO https://repo.manticoresearch.com/repository/manticoresearch_noble/dists/jammy/main/binary-amd64/manticore_29.9.0-26091108-58e88d5ab_amd64.deb
 echo '2d783d6f955cc6aca16f225c10da527e5bbd3e14fd29c439b04953657c43a12d  manticore_29.9.0-26091108-58e88d5ab_amd64.deb' | sha256sum -c
 dpkg-deb -x manticore_*.deb /opt/manticore
-pip install -e api -e engines/manticore
+pip install -e . -e engines/manticore
 python -m guji_manticore.build all --text-root BOOK_TEXT --commit <book-text 提交> --book-index BOOK_INDEX --data DATA --bin /opt/manticore/usr/bin
 # 换别的文本：CBDB 格式 jsonl（一行一部书）
 # python -m guji_manticore.build all --jsonl books.jsonl --namespace cbdb-demo --data DATA --bin /opt/manticore/usr/bin

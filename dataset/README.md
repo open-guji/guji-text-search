@@ -13,9 +13,11 @@ suites/
   S6-perf/               plan.json：冷/热查询清单、时间预算、限内存档位
   S8-terms/              queries.jsonl（31 条多短语：AND、-排除、引号；plain 27 条、exact 4 条，api 0.4.0）＋ truth.tsv（同 S1 格式）
   S7-source/             找原典（排序）：queries.jsonl（41 句名句）＋ qrels.tsv（原典书，TREC 格式）＋ hits.tsv（各书命中段数，含难负例）；只出 MRR@10／R@1，不参与等级
+  S9-sections/           queries.jsonl（30 条篇名、章名，target=headings，规范 0.9.0）＋ truth.tsv（query_id、passage_id：命中的标题段全集）
+  S9-titles/             queries.jsonl（35 条书名、作者名，带 target_ids）＋ catalog.tsv（query_id、rank、book_id、field、match：catalog 前 10 部，规范 0.8.0）
 tools/
   import_legacy.py       把 legacy/ 里 10 月的材料转成上面的查询文件（已跑过）
-  gen_truth.py           全库穷举扫描，生成 S1/S3/S4/S8 真值、S7 的 hits／qrels、S2 计数和 corpus.json
+  gen_truth.py           全库穷举扫描，生成 S1/S3/S4/S8/S9 真值、S7 的 hits／qrels、S2 计数和 corpus.json
   compare_legacy.py      新真值与 10 月旧真值对拍
 legacy/                  原样保留的 10 月材料与旧真值（只供对拍）
 ```
@@ -29,12 +31,16 @@ git remote add origin https://github.com/open-guji/book-text
 git sparse-checkout set --no-cone '/index/texts/' '/Work/*/*/*/*/default/*.md' '/Book/*/*/*/*/default/*.md'
 git fetch --depth 1 --filter=blob:none origin c76c233eda8aa3bd46a6689e6e0f17cfe461848f && git checkout FETCH_HEAD
 cd -
-pip install -e api
-python dataset/tools/gen_truth.py --text-root book-text --commit c76c233eda8aa3bd46a6689e6e0f17cfe461848f
+pip install -e .
+git clone --filter=blob:none https://github.com/open-guji/book-index && git -C book-index checkout 78ea2b999c4   # 书目与标题（S9 要）
+python dataset/tools/gen_truth.py --text-root book-text --commit c76c233eda8aa3bd46a6689e6e0f17cfe461848f \
+    --book-index book-index --book-index-commit 78ea2b999c4
 python dataset/tools/compare_legacy.py
 ```
 
 换别的语料（规范 0.7.0）：`python dataset/tools/gen_truth.py --jsonl books.jsonl --namespace cbdb-demo --dataset 另一个目录`。一行一部书，CBDB 格式也认；S7 找原典针对本库书目，不跑；S2 里「应不同」的组若在这套语料上真值本来就相同，跑分时不计分。真值别写回本仓 `dataset/`。
+
+S9 两组是可选能力（标题树、书目）的套件，不进 L0–L3：引擎在 capabilities 里声明了 `targets` 含 headings、`catalog` 为真，才判，判就要全对；没声明记 unsupported。不给 `--book-index` 时不生成 `S9-titles/catalog.tsv`。
 
 ## 口径
 - 真值只对 `corpus/corpus.json` 写明的快照和归一表有效。换快照或改归一表，打新标签 `dataset-<年>.<月>`。

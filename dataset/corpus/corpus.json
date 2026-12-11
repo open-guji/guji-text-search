@@ -10,5 +10,6 @@
   "default_md_bytes": 2568350472,
   "books": 8788,
   "book_list": "index/texts/*.json 的全部键，有 default 目录的才算",
-  "seconds": 296
+  "seconds": 181,
+  "bookinfo": "book-index@78ea2b999c4"
 }

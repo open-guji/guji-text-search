@@ -1,7 +1,16 @@
 # 分包与发版流程（草案，等 Sheldon 确认）
 
 > 2026-12-11 起草。仿 open-guji-cv 的做法（`doc/版本号规矩.md`：dev 集成、发版切版本、main 只接发版、annotated tag），按本仓「一个仓多个包」的情形改写。
-> 状态：**草案**。确认前不移动目录、不改 CI、不打 tag。
+> 状态：**已定（2026-12-11 Sheldon）**：①三个目录不合并，README 写清 spec 与其他包的范围，由一个 `pyproject.toml` 把 api、benchmark、dataset 装成同一个 spec 包；②tag 由 Ops 放宽中转站规则后经中转站打；③默认分支改 `dev`；④spec 版本重置，从 0.1.0 起。以下正文里与此不符的（合并目录、Actions 自动打 tag、沿用 0.6.0）以本段为准。
+
+## 〇、落地情况（2026-12-11）
+
+- spec 包已成立：仓根 `pyproject.toml`（包名 `guji-search-spec`，用 `package-dir` 把 `api/reference/guji_search_ref` 与 `benchmark/guji_bench` 装进一个包；dataset 随仓检出读取，不进 wheel）。`pip install -e .` 只装参考实现，`.[bench]` 加跑分依赖，`.[test]` 加测试依赖。原 `api/pyproject.toml`、`benchmark/pyproject.toml` 已删。
+- spec 版本重置为 0.1.0（等同重置前的 0.10.0），响应的 `spec` 字段回完整版本 `0.1.0`；兼容声明按 `X.Y`：`guji-search-spec>=0.1,<0.2`。
+- 引擎、compat 的 pyproject 已声明该区间；引擎、compat、mcp 补了 `CHANGELOG.md`（回填）；spec 的 CHANGELOG 仍在 `api/CHANGELOG.md`。
+- `scripts/check_release.py`（版本号、CHANGELOG、区间一致性）、工作流 `release-check.yml`、`release.yml`（推 tag 时核对并建 Release）已加；各包 CI 在 `main`、`dev` 上都跑。
+- tag 经 ai-team 中转站 `process/tag.py` 打（Ops 已放宽到 `<包名>-vX.Y.Z`、提交在 main 或 dev 上）；不再用 Actions 自动打 tag。
+- 以下第一节起是起草时的分析，数字（0.6.0 等）是当时的现状。
 
 ## 一、现状（2026-12-11 main@cd474e0）
 
@@ -99,9 +108,9 @@ annotated tag，推出后不改不删；要修正就发新 PATCH。
 2. 补打基线 tag，再试发一个小 PATCH（如 mcp）走通整条流程。
 3. **目录整理（最后做，等进行中的 PR 合完）**：见下节。
 
-## 八、待 Sheldon 定的几件事
+## 八、定案与后续
 
-1. **spec 的三个目录要不要物理合并**成 `spec/{api,benchmark,dataset}`、一个 `pyproject.toml`：我倾向要合，一个包一个目录最好维护；代价是路径全变（CI、文档、`import` 路径不变但安装方式变），而且现在有别的线程在改这些路径，所以放在第七节第 3 步，等它们合完、在一个单独的 PR 里 `git mv`。不合也行，那就在 `api/` 的 `pyproject` 里用额外 `package-dir` 把三者装进一个包，目录保持现状，但不那么干净。
-2. **tag 打法**：用 Actions 自动打（推荐），还是请 Ops 放宽中转站。
-3. **默认分支改成 `dev`**（与 cv 一致）：改了以后网站、Deploy 里「取 main」的地方要同步改成取 tag，我会逐处核对并通知 Deploy。
-4. **spec 版本起点**：沿用 0.6.0（推荐，响应里的 `spec` 字段不用断），还是并入后重置 0.1.0。
+1. 目录不合并（见顶部）。spec 包的 `pyproject.toml` 放仓根或 `api/` 下，用 `package-dir` 同时装 `guji_search_ref` 与 `guji_bench`、把 dataset 当 package data；具体放哪处在实施时与装载器等进行中的 PR 对齐，避免冲突。
+2. tag 经中转站打，已请 Ops 放宽 tag 名为 `<包名>-vX.Y.Z`；放宽前先不打 tag。
+3. 默认分支：`dev` 已建（与 main 同点），**默认分支开关要 Sheldon 在仓库设置里改**（云端会话无权）。改后 Deploy 文档里「取 main」改按 tag 取。
+4. spec 版本重置为 0.1.0：这会改 `SPEC_VERSION`、schema、样例、`api/spec.md` 里的版本号，波及面大，**放到进行中的 CBDB 对比线程（装载器、块 6）的 PR 合完之后，作为单独一个 PR 做**；在此之前线上继续回 0.6.0，引擎的 spec 区间声明也等重置后再写。旧版本号（api 0.3.0–0.8.0）写进 CHANGELOG 作历史。

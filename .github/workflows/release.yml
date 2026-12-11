@@ -1,0 +1,36 @@
+name: release
+# 推 <包名>-vX.Y.Z 的 tag（经 ai-team 中转站 process/tag.py 打）时：核对 tag 与 pyproject 版本，构建并建 GitHub Release。
+on:
+  push:
+    tags: ['spec-v*', 'manticore-v*', 'compat-v*', 'mcp-v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 核对 tag 与版本、构建
+        run: |
+          pkg=${TAG%-v*}; ver=${TAG##*-v}
+          case $pkg in spec) d=.;; manticore) d=engines/manticore;; compat) d=compat;; mcp) d=mcp;; *) echo "未知包 $pkg"; exit 1;; esac
+          v=$(python -c "import tomllib,sys;print(tomllib.load(open('$d/pyproject.toml','rb'))['project']['version'])")
+          [ "$v" = "$ver" ] || { echo "pyproject 版本 $v 与 tag $TAG 不符"; exit 1; }
+          python scripts/check_release.py
+          pip install build
+          python -m build --outdir dist "$d"
+      - name: 建 Release 并挂附件
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" \
+              --notes "变更见对应包的 CHANGELOG.md（docs/packaging-and-release.md 列出各包 CHANGELOG 位置）。"
+          fi
+          gh release upload "$TAG" dist/* --clobber

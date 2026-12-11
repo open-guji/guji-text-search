@@ -1,10 +1,10 @@
 name: engine-manticore
 on:
   pull_request:
-    paths: ['engines/manticore/**', 'api/**', 'benchmark/**', 'dataset/tools/**', '.github/workflows/engine-manticore.yml']
+    paths: ['pyproject.toml', 'engines/manticore/**', 'api/**', 'benchmark/**', 'dataset/tools/**', '.github/workflows/engine-manticore.yml']
   push:
-    branches: [main]
-    paths: ['engines/manticore/**', 'api/**', 'benchmark/**', 'dataset/tools/**', '.github/workflows/engine-manticore.yml']
+    branches: [main, dev]
+    paths: ['pyproject.toml', 'engines/manticore/**', 'api/**', 'benchmark/**', 'dataset/tools/**', '.github/workflows/engine-manticore.yml']
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -20,5 +20,5 @@ jobs:
           echo "2d783d6f955cc6aca16f225c10da527e5bbd3e14fd29c439b04953657c43a12d  $f" | sha256sum -c
           dpkg-deb -x $f $RUNNER_TEMP/manticore
           echo "MANTICORE_BIN=$RUNNER_TEMP/manticore/usr/bin" >> $GITHUB_ENV
-      - run: pip install -e 'api[test]' -e 'benchmark[test]' -e 'engines/manticore[test]'
+      - run: pip install -e '.[test]' -e 'engines/manticore[test]'
       - run: python -m pytest -q engines/manticore

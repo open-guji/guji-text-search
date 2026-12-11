@@ -87,6 +87,93 @@ def suite_source(client, ds, progress=print, k=10):
     return out
 
 
+# ---------- S9：章节（target=headings）与题名作者（catalog） ----------
+def _caps(client):
+    st, caps, _ = client.get('/v1/capabilities')
+    return caps if st == 200 else {}
+
+
+def suite_sections(client, ds, progress=print):
+    """规范 0.9.0：target=headings 只在标题段里找。平铺翻完，命中的标题段集合要与真值完全相同；
+    每条命中的 section.first 要是它自己（标题段是章节的头）。不支持 headings 的引擎记 unsupported，不算错。"""
+    ds = Path(ds)
+    if 'headings' not in (_caps(client).get('targets') or []):
+        return {'suite': 'S9-sections', 'ok': True, 'unsupported': True, 'scored': 0, 'passed': 0, 'rows': []}
+    truth = collections.defaultdict(set)
+    for r in tsv(ds / 'suites/S9-sections/truth.tsv'):
+        truth[r['query_id']].add(r['passage_id'])
+    rows = []
+    for q in jl(ds / 'suites/S9-sections/queries.jsonl'):
+        t = time.perf_counter()
+        ids, bad, err = [], [], None
+        for status, body in client.walk(q=q['q'], mode=q.get('mode', 'plain'), target='headings', group='none', limit=50):
+            if status != 200:
+                err = _err(status, body)
+                break
+            for h in body['hits']:
+                ids.append(h['id'])
+                sec = h.get('section') or {}
+                if sec.get('first') != h['id'] or not sec.get('title'):
+                    bad.append(h['id'])
+        want = truth[q['id']]
+        row = {'id': q['id'], 'q': q['q'], 'seconds': round(time.perf_counter() - t, 3), 'want': len(want)}
+        if err:
+            row.update(ok=False, error=err)
+        else:
+            got = set(ids)
+            row.update(ok=got == want and len(ids) == len(got) and not bad, got=len(got), duplicates=len(ids) - len(got),
+                       missing=sorted(want - got)[:5], extra=sorted(got - want)[:5], bad_section=bad[:5])
+        rows.append(row)
+    progress(f'S9-sections {sum(r["ok"] for r in rows)}/{len(rows)}')
+    return {'suite': 'S9-sections', 'scored': len(rows), 'passed': sum(r['ok'] for r in rows),
+            'ok': all(r['ok'] for r in rows), 'rows': rows}
+
+
+def suite_titles(client, ds, progress=print, k=10):
+    """规范 0.8.0：响应里的 catalog（题名／作者命中的书，至多 10 部）要与真值逐项相同（书、field、match、次序）。
+    另出两个只报不判的数：目标书在 catalog 里的 MRR，题名题里目标书在按书分组结果（groups）里的 MRR@k。
+    不支持 catalog 的引擎记 unsupported。"""
+    ds = Path(ds)
+    if not _caps(client).get('catalog'):
+        return {'suite': 'S9-titles', 'ok': True, 'unsupported': True, 'scored': 0, 'passed': 0, 'rows': []}
+    truth = collections.defaultdict(list)
+    for r in tsv(ds / 'suites/S9-titles/catalog.tsv'):
+        truth[r['query_id']].append((int(r['rank']), r['book_id'], r['field'], r['match']))
+    rows, cat_rr, grp_rr = [], [], []
+    for q in jl(ds / 'suites/S9-titles/queries.jsonl'):
+        want = [(b, f, m) for _, b, f, m in sorted(truth[q['id']])]
+        status, body, _ = client.search(q=q['q'], mode='plain', group='book', limit=k, per_book=1)
+        row = {'id': q['id'], 'q': q['q'], 'kind': q['kind'], 'want': len(want)}
+        if status != 200:
+            row.update(ok=False, error=_err(status, body))
+            rows.append(row)
+            continue
+        got = [(c['book_id'], c['field'], c['match']) for c in body.get('catalog') or []]
+        books = body.get('books') or {}
+        no_meta = [c[0] for c in got if c[0] not in books]
+        row.update(ok=got == want and not no_meta, got=len(got), no_meta=no_meta[:3])
+        if got != want:
+            row['diff'] = {'want': want[:5], 'got': got[:5]}
+        targets = set(q.get('target_ids') or [])
+        if targets:
+            order = [b for b, _, _ in got]
+            r = next((i + 1 for i, b in enumerate(order) if b in targets), None)
+            cat_rr.append(1 / r if r else 0.0)
+            row['catalog_rank'] = r
+            if q['kind'] == 'title':
+                order = [g['book_id'] for g in body.get('groups', [])][:k]
+                r = next((i + 1 for i, b in enumerate(order) if b in targets), None)
+                grp_rr.append(1 / r if r else 0.0)
+                row['groups_rank'] = r
+        rows.append(row)
+    out = {'suite': 'S9-titles', 'scored': len(rows), 'passed': sum(r['ok'] for r in rows),
+           'ok': all(r['ok'] for r in rows), 'rows': rows,
+           'catalog_mrr': round(sum(cat_rr) / len(cat_rr), 4) if cat_rr else None,
+           f'groups_mrr@{k}': round(sum(grp_rr) / len(grp_rr), 4) if grp_rr else None}
+    progress(f'S9-titles {out["passed"]}/{out["scored"]} catalog_mrr={out["catalog_mrr"]} groups_mrr@{k}={out[f"groups_mrr@{k}"]}')
+    return out
+
+
 # ---------- S1 / S4 / S8：逐书段数完全相等 ----------
 def suite_counts(client, ds, suite, mode, progress=print):
     """mode 是本套件的默认模式；查询行自带 mode 时以行为准（S8 里 plain、exact 都有）。"""
@@ -195,6 +282,10 @@ def suite_behavior(client, ds, corpus, schema_failures, progress=print):
         if e.get('needs_filters') and not has_filters:
             # 规范 0.5.0：period／year 筛选是可选能力；capabilities.filters 为空的引擎必须回 unsupported
             e = {'status': 400, 'error': 'unsupported'}
+        if e.get('needs_targets') and e['needs_targets'] not in ((caps.get('targets') or []) if st0 == 200 else []):
+            e = {'status': 400, 'error': 'unsupported'}      # 规范 0.9.0：不支持的 target 回 unsupported
+        if e.get('needs_catalog') and not (st0 == 200 and caps.get('catalog')):
+            e = {'status': 400, 'error': 'unsupported'}      # 规范 0.8.0：没有书目的引擎，author／title 筛选回 unsupported
         why = []
         if c['path'] == '*':
             ok = not schema_failures
@@ -259,6 +350,16 @@ def suite_behavior(client, ds, corpus, schema_failures, progress=print):
                 got = {g['book_id'] for g in body.get('groups', [])}
                 if not got <= allowed or not got:
                     why.append(f'出了限定外的书或没有结果：{sorted(got - allowed)[:3]}')
+            if e.get('hits.section_first'):
+                bad = [h['id'] for h in body.get('hits', []) if (h.get('section') or {}).get('first') != h['id']]
+                if bad:
+                    why.append(f'命中的 section.first 不是自己：{bad[:3]}')
+            if 'groups.author_contains' in e:
+                name, books = e['groups.author_contains'], body.get('books') or {}
+                bad = [g['book_id'] for g in body.get('groups', [])
+                       if not any(name in a.get('name', '') for a in (books.get(g['book_id']) or {}).get('authors', []))]
+                if bad:
+                    why.append(f'作者不含「{name}」或 books 里缺书目：{bad[:3]}')
             if e.get('monotone_modes'):
                 tot = {}
                 for m in ('exact', 'plain', 'near'):

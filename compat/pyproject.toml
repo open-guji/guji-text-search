@@ -4,7 +4,7 @@ version = "0.2.0"
 description = "CBDB 全文搜索 API（cbdb-project/fulltext-search-api）兼容层：兼容端点与 CBDB 网关的 guji 数据源"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-dependencies = ["guji-search-ref"]
+dependencies = ["guji-search-spec>=0.1,<0.2"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

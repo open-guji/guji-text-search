@@ -1,0 +1,23 @@
+[project]
+name = "guji-cbdb-compat"
+version = "0.1.0"
+description = "CBDB 全文搜索 API（cbdb-project/fulltext-search-api）兼容层：兼容端点与 CBDB 网关的 guji 数据源"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = ["guji-search-ref"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+guji-cbdb-compat = "guji_cbdb_compat.server:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["guji_cbdb_compat"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

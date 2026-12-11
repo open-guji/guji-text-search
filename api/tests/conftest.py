@@ -25,4 +25,5 @@ def validator(registry):
 @pytest.fixture(scope='session')
 def index():
     from guji_search_ref.naive import NaiveIndex
-    return NaiveIndex(json.loads((API / 'tests/fixtures/corpus.json').read_text()), snapshot='fixture@1')
+    return NaiveIndex(json.loads((API / 'tests/fixtures/corpus.json').read_text()), snapshot='fixture@1',
+                      bookmeta=json.loads((API / 'tests/fixtures/book_meta.json').read_text()))

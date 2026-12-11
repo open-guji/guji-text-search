@@ -103,3 +103,37 @@ def test_s7_ranks_original_book(dataset, tmp_path):
     assert r['n'] == 2 and r['r@1'] == 0.5 and r['mrr@10'] == 0.75 and r['r@10'] == 1.0
     assert [x['id'] for x in r['not_first']] == ['S02'] and r['not_first'][0]['rank'] == 2
     assert code == 0 and rep['level'].startswith('未跑全')
+
+
+def test_filters_judged_when_engine_has_bookmeta(dataset, tmp_path):
+    """有书目元数据的引擎：B22／B23 真的检查「筛选只去书」；B19 检查 sort=order。"""
+    meta = json.loads((ROOT / 'api/tests/fixtures/book_meta.json').read_text())
+    srv, url = start_background(NaiveIndex(FIXTURE, snapshot='book-text@fixture', bookmeta=meta))
+    try:
+        code, rep = run(url, dataset, tmp_path, suites='S5')
+    finally:
+        srv.shutdown()
+    rows = {r['id']: r for r in rep['suites']['S5-behavior']['rows']}
+    assert all(rows[i]['ok'] for i in ('B19', 'B20', 'B21', 'B22', 'B23')), [rows[i] for i in rows if not rows[i]['ok']]
+    assert rep['suites']['S5-behavior']['ok'] and code == 0
+
+
+class WrongFilter(NaiveIndex):
+    """筛选时把书内计数也改了：应被 B22 判出。"""
+
+    def search(self, params):
+        body = super().search(params)
+        if params.get('period') and body.get('groups'):
+            body['groups'][0]['hit_count'] += 1
+        return body
+
+
+def test_wrong_filter_is_caught(dataset, tmp_path):
+    meta = json.loads((ROOT / 'api/tests/fixtures/book_meta.json').read_text())
+    srv, url = start_background(WrongFilter(FIXTURE, snapshot='book-text@fixture', bookmeta=meta))
+    try:
+        code, rep = run(url, dataset, tmp_path, suites='S5')
+    finally:
+        srv.shutdown()
+    rows = {r['id']: r for r in rep['suites']['S5-behavior']['rows']}
+    assert not rows['B22']['ok'] and rows['B23']['ok'] and code == 1

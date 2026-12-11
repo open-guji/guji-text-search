@@ -58,6 +58,41 @@
     "cursor": {
       "type": "string",
       "maxLength": 512
+    },
+    "sort": {
+      "enum": [
+        "default",
+        "order"
+      ],
+      "default": "default",
+      "description": "default：引擎定的相关度排序；order：书按书 id、书内按章段顺序"
+    },
+    "period": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "逗号分隔的时代键"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "defs.json#/$defs/period"
+          }
+        }
+      ]
+    },
+    "year_from": {
+      "type": "integer",
+      "minimum": -3000,
+      "maximum": 2100,
+      "description": "成书年下限（含），公元前用负数"
+    },
+    "year_to": {
+      "type": "integer",
+      "minimum": -3000,
+      "maximum": 2100,
+      "description": "成书年上限（含）"
     }
   }
 }

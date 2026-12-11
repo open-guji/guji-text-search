@@ -7,17 +7,23 @@ import base64
 import html
 import json
 
+from . import bookmeta as bm
 from .ids import format_ref, occurrence_ref, parse_ref, resolve_quote
 from .match import MAX_Q, BadQuery, find_spans, matches_passage, parse_query
 from .text import chapter_passages, charmap_version
 
-SPEC_VERSION = '0.4.0'
+SPEC_VERSION = '0.5.0'
+SORTS = ('default', 'order')
 MAX_BOOKS = 5000
 SNIPPET_RADIUS = 30
 
 
 class NotFound(LookupError):
     pass
+
+
+class Unsupported(ValueError):
+    """引擎不支持该参数（如没有书目元数据时用 period／year 筛选）。"""
 
 
 def _cursor_encode(n):
@@ -50,6 +56,10 @@ def snippet(raw, spans, radius=SNIPPET_RADIUS):
     return ('…' if a > 0 else '') + ''.join(out) + ('…' if b < len(raw) else '')
 
 
+def _bad(msg):
+    raise BadQuery(msg)
+
+
 def _int(params, name, default, lo, hi):
     v = params.get(name, default)
     try:
@@ -62,9 +72,11 @@ def _int(params, name, default, lo, hi):
 
 
 class NaiveIndex:
-    def __init__(self, corpus, snapshot='fixture', engine='naive-reference'):
+    def __init__(self, corpus, snapshot='fixture', engine='naive-reference', bookmeta=None):
+        """bookmeta：{'source': 'book-index@…', 'books': {书id: [时代序号, 作者年]}}，没有就不支持 period／year 筛选。"""
         self.snapshot = snapshot
         self.engine = engine
+        self.bookmeta = bookmeta
         # {(book, edition): [(chapter, seq, label, raw), ...]}，按章号、段序号排
         self.passages = {}
         for book, eds in corpus.items():
@@ -76,8 +88,10 @@ class NaiveIndex:
                 self.passages[(book, ed)] = rows
 
     def versions(self):
-        return {'spec': SPEC_VERSION, 'engine': self.engine,
-                'corpus': self.snapshot, 'normalizer': charmap_version()}
+        v = {'spec': SPEC_VERSION, 'engine': self.engine, 'corpus': self.snapshot, 'normalizer': charmap_version()}
+        if self.bookmeta is not None:
+            v['bookmeta'] = self.bookmeta['source']
+        return v
 
     # ---- search ----
     def search(self, params):
@@ -90,6 +104,12 @@ class NaiveIndex:
         limit = _int(params, 'limit', 10, 1, 50)
         per_book = _int(params, 'per_book', 3, 1, 20)
         offset = _cursor_decode(params['cursor']) if params.get('cursor') else 0
+        sort = params.get('sort') or 'default'
+        if sort not in SORTS:
+            raise BadQuery('sort 必须是 default 或 order')
+        filters = bm.parse_filters(params, _bad)
+        if filters and self.bookmeta is None:
+            raise Unsupported('本引擎没有书目元数据，不能按 period／year 筛选')
         books = params.get('books')
         if isinstance(books, str):
             books = [b for b in books.split(',') if b]
@@ -103,6 +123,9 @@ class NaiveIndex:
             unknown = sorted(set(books) - {k[0] for k in keys})
             if unknown:
                 diagnostics.append({'code': 'books_unknown', 'message': f'{len(unknown)} 个书 id 不在语料里'})
+        if filters:
+            meta = self.bookmeta['books']
+            keys = [k for k in keys if bm.book_passes(meta.get(k[0]), filters)]
 
         by_book = []  # [(book, [hit...])]
         for book, ed in keys:
@@ -112,8 +135,8 @@ class NaiveIndex:
                     hits.append((book, ed, ch, seq, label, raw))
             if hits:
                 by_book.append((book, hits))
-        # 书序：命中段数多的在前，同数按书 id
-        by_book.sort(key=lambda x: (-len(x[1]), x[0]))
+        # 书序：默认命中段数多的在前，同数按书 id；sort=order 按书 id
+        by_book.sort(key=(lambda x: x[0]) if sort == 'order' else (lambda x: (-len(x[1]), x[0])))
         total_p = sum(len(h) for _, h in by_book)
 
         body = {
@@ -125,6 +148,9 @@ class NaiveIndex:
             body['query']['books'] = len(books)
         if edition != 'default':
             body['query']['edition'] = edition
+        if sort != 'default':
+            body['query']['sort'] = sort
+        body['query'].update(bm.echo(filters))
         if group == 'book':
             page = by_book[offset:offset + limit]
             body['groups'] = [{'book_id': b, 'hit_count': len(h), 'group_capped': False,
@@ -195,7 +221,9 @@ class NaiveIndex:
 
     def capabilities(self):
         return {'spec': SPEC_VERSION, 'engine': self.engine, 'modes': ['plain', 'exact', 'near'], 'level': None,
-                'ranking': '书按命中段数降序、同数按书 id；书内按章号、段序号',
+                'ranking': '书按命中段数降序、同数按书 id；书内按章号、段序号；sort=order 时书按书 id',
+                'sorts': list(SORTS),
+                'filters': ['period', 'year_from', 'year_to'] if self.bookmeta is not None else [],
                 'limits': {'max_q': MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None, 'timeout_ms': 0},
                 'corpus': {'snapshot': self.snapshot, 'books': len({b for b, _ in self.passages}),
                            'passages': sum(len(v) for v in self.passages.values())},
@@ -217,3 +245,5 @@ class NaiveIndex:
             return 400, {'error': {'code': 'bad_query', 'message': str(e)}}
         except NotFound as e:
             return 404, {'error': {'code': 'not_found', 'message': str(e)}}
+        except Unsupported as e:
+            return 400, {'error': {'code': 'unsupported', 'message': str(e)}}

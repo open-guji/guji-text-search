@@ -195,3 +195,70 @@ def test_terms_containment():
         assert not both or (g.matches_passage(t, g.parse_query('子曰')) and g.matches_passage(t, g.parse_query('學而')))
         assert not g.matches_passage(t, g.parse_query('子曰 學而', 'exact')) or both
         assert not g.matches_passage(t, g.parse_query('子曰 -學而')) or g.matches_passage(t, g.parse_query('子曰'))
+
+
+# ---- 0.5.0 书目筛选与 sort=order ----
+import json as _json  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+_FIX = _Path(__file__).parent / 'fixtures'
+
+
+def _idx(meta=True):
+    corpus = _json.loads((_FIX / 'corpus.json').read_text())
+    return NaiveIndex(corpus, bookmeta=_json.loads((_FIX / 'book_meta.json').read_text()) if meta else None)
+
+
+def _books(body):
+    return [x['book_id'] for x in body['groups']]
+
+
+@pytest.mark.parametrize('params,books', [
+    ({'period': 'pre-qin'}, ['d59df01avcw0']),
+    ({'period': ['song']}, ['d59df01bxyz1']),
+    ({'period': 'pre-qin,song'}, None),                      # None：与不筛选相同
+    ({'year_to': 0}, ['d59df01avcw0']),                      # 作者年 -479
+    ({'year_from': 1000}, ['d59df01bxyz1']),                 # 无作者年，取宋的中值 1100
+    ({'year_from': 1101}, []),
+    ({'year_from': -479, 'year_to': -479}, ['d59df01avcw0']),  # 两端都含
+    ({'period': 'song', 'books': 'd59df01avcw0'}, []),       # 与 books 是 AND
+])
+def test_filters(params, books):
+    idx = _idx()
+    st, base = idx.handle('/v1/search', {'q': '學而'})
+    st, body = idx.handle('/v1/search', {'q': '學而', **params})
+    assert st == 200
+    want = _books(base) if books is None else books
+    assert sorted(_books(body)) == sorted(want)
+    counts = {x['book_id']: x['hit_count'] for x in base['groups']}
+    assert all(x['hit_count'] == counts[x['book_id']] for x in body['groups'])   # 筛选只去书，不改书内计数
+    assert body['versions']['bookmeta'] == 'book-index@fixture'
+
+
+@pytest.mark.parametrize('params,code', [
+    ({'period': 'tang'}, 'bad_query'),
+    ({'year_from': 'abc'}, 'bad_query'),
+    ({'year_from': 1500, 'year_to': 1000}, 'bad_query'),
+    ({'year_to': 99999}, 'bad_query'),
+    ({'sort': 'random'}, 'bad_query'),
+])
+def test_filter_errors(params, code):
+    st, body = _idx().handle('/v1/search', {'q': '學而', **params})
+    assert st == 400 and body['error']['code'] == code
+
+
+def test_filters_need_bookmeta():
+    idx = _idx(meta=False)
+    st, body = idx.handle('/v1/search', {'q': '學而', 'period': 'song'})
+    assert st == 400 and body['error']['code'] == 'unsupported'
+    assert 'bookmeta' not in idx.versions() and idx.capabilities()['filters'] == []
+
+
+def test_sort_order():
+    idx = _idx()
+    st, d = idx.handle('/v1/search', {'q': '學而'})
+    st, o = idx.handle('/v1/search', {'q': '學而', 'sort': 'order'})
+    assert _books(o) == sorted(_books(d)) and o['total'] == d['total'] and o['query']['sort'] == 'order'
+    st, flat = idx.handle('/v1/search', {'q': '學而', 'sort': 'order', 'group': 'none', 'limit': 50})
+    ids = [h['id'] for h in flat['hits']]
+    assert [i.split('.')[0] for i in ids] == sorted(i.split('.')[0] for i in ids)

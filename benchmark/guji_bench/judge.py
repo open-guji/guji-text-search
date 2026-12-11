@@ -22,10 +22,10 @@ def _err(status, body):
 
 
 # ---------- 公用：数一次搜索的逐书段数 ----------
-def book_counts(client, q, mode):
-    """按书分组翻完，返回 ({book: hit_count}, total, capped, 错误或 None)。"""
+def book_counts(client, q, mode, order=None, **extra):
+    """按书分组翻完，返回 ({book: hit_count}, total, capped, 错误或 None)。order 给了 list 时按出现顺序记下书 id。"""
     counts, total, capped = {}, None, False
-    for status, body in client.walk(q=q, mode=mode, group='book', limit=50, per_book=1):
+    for status, body in client.walk(q=q, mode=mode, group='book', limit=50, per_book=1, **extra):
         if status != 200:
             return counts, total, capped, _err(status, body)
         total = body['total']
@@ -34,6 +34,8 @@ def book_counts(client, q, mode):
             if g['book_id'] in counts:
                 return counts, total, capped, f'游标翻页重复出现书 {g["book_id"]}'
             counts[g['book_id']] = g['hit_count']
+            if order is not None:
+                order.append(g['book_id'])
     return counts, total, capped, None
 
 
@@ -177,8 +179,13 @@ def suite_behavior(client, ds, corpus, schema_failures, progress=print):
         s1[r['query_id']][r['book_id']] = int(r['passages'])
     rows = []
     first_ref = None
+    st0, caps, _ = client.get('/v1/capabilities')
+    has_filters = bool(st0 == 200 and caps.get('filters'))
     for c in cases:
         e, p = c['expect'], dict(c['params'])
+        if e.get('needs_filters') and not has_filters:
+            # 规范 0.5.0：period／year 筛选是可选能力；capabilities.filters 为空的引擎必须回 unsupported
+            e = {'status': 400, 'error': 'unsupported'}
         why = []
         if c['path'] == '*':
             ok = not schema_failures
@@ -225,6 +232,19 @@ def suite_behavior(client, ds, corpus, schema_failures, progress=print):
                     counts, total, capped, err = book_counts(client, p['q'], p.get('mode', 'plain'))
                     if err or (not capped and len(counts) != total['books']):
                         why.append(f'按书翻页得 {len(counts)} 本，总数 {total and total["books"]}；{err or ""}')
+            if e.get('sort_order'):
+                seq = []
+                counts, total, capped, err = book_counts(client, p['q'], p.get('mode', 'plain'), order=seq, sort='order')
+                base, _, _, err2 = book_counts(client, p['q'], p.get('mode', 'plain'))
+                if err or err2 or seq != sorted(seq) or counts != base:
+                    why.append(f'sort=order 书序不是按书 id 递增，或与默认排序的书和计数不同；{err or err2 or ""}')
+            if e.get('filtered_subset'):
+                extra = {k: p[k] for k in ('period', 'year_from', 'year_to') if k in p}
+                got, _, _, err = book_counts(client, p['q'], p.get('mode', 'plain'), **extra)
+                base, _, _, err2 = book_counts(client, p['q'], p.get('mode', 'plain'))
+                bad = [b for b, n in got.items() if base.get(b) != n]
+                if err or err2 or bad or not got or len(got) >= len(base):
+                    why.append(f'筛选后应只少书、不改书内计数：得 {len(got)} 本，原 {len(base)} 本，计数不符 {bad[:3]}；{err or err2 or ""}')
             if e.get('groups.book_ids_subset_of_param'):
                 allowed = set(p['books'].split(','))
                 got = {g['book_id'] for g in body.get('groups', [])}

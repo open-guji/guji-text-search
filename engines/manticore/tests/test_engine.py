@@ -190,3 +190,43 @@ def test_original_bonus_order(service):
         assert sorted(ids) == sorted(g['book_id'] for g in got['groups'])
     finally:
         eng.bookmeta = saved
+
+
+FILTERS = [{}, {'period': 'pre-qin'}, {'period': 'song,ming'}, {'year_to': 0}, {'year_from': 1000},
+           {'year_from': 1101}, {'period': 'song', 'books': 'd59df01avcw0'}]
+
+
+@pytest.mark.parametrize('params', FILTERS)
+@pytest.mark.parametrize('q,mode', [('學而', 'plain'), ('學而時習之', 'exact'), ('學而時習之', 'near'), ('學而 -子曰', 'plain')])
+@pytest.mark.parametrize('group', ['book', 'none'])
+def test_filters_and_order_same_as_reference(service, q, mode, group, params):
+    """api 0.5.0：period／year 筛选与 sort=order，在同一份书目元数据下与参考实现逐字节相同。"""
+    _, eng, _ = service
+    meta = json.loads((ROOT / 'api/tests/fixtures/book_meta.json').read_text())
+    ref = NaiveIndex({b: {'default': eds['default']} for b, eds in FIXTURE.items()},
+                     snapshot='book-text@fixture', bookmeta=meta)
+    saved = eng.bookmeta
+    try:
+        eng.bookmeta = {'source': meta['source'], 'books': {k: tuple(v) for k, v in meta['books'].items()}}
+        p = {'q': q, 'mode': mode, 'group': group, 'sort': 'order', 'limit': 50, 'per_book': 20, **params}
+        a, b = eng.handle('/v1/search', p), ref.handle('/v1/search', p)
+        assert a[0] == b[0] and strip(a[1]) == strip(b[1])
+        # 默认排序（原典加分）与参考实现的书序不同，只比命中的书与总数
+        d = {**p, 'sort': 'default'}
+        a, b = eng.handle('/v1/search', d), ref.handle('/v1/search', d)
+        assert a[1]['total'] == b[1]['total']
+    finally:
+        eng.bookmeta = saved
+
+
+def test_filters_without_bookmeta_unsupported(service):
+    _, eng, _ = service
+    saved = eng.bookmeta
+    try:
+        eng.bookmeta = None
+        st, body = eng.handle('/v1/search', {'q': '學而', 'period': 'song'})
+        assert st == 400 and body['error']['code'] == 'unsupported'
+        st, body = eng.handle('/v1/search', {'q': '學而', 'sort': 'order'})
+        assert st == 200 and body['query']['sort'] == 'order'
+    finally:
+        eng.bookmeta = saved

@@ -79,6 +79,14 @@
         "normalizer": {
           "type": "string",
           "pattern": "^charmap@[0-9a-f]{8}$"
+        },
+        "bookmeta": {
+          "type": "string",
+          "minLength": 1,
+          "examples": [
+            "book-index@bb42b20502a"
+          ],
+          "description": "period／year 筛选所用书目元数据的版本；引擎没有元数据时不出"
         }
       }
     },
@@ -101,6 +109,23 @@
           "type": "string"
         }
       }
+    },
+    "period": {
+      "enum": [
+        "pre-qin",
+        "qin-han",
+        "three-kingdoms",
+        "jin",
+        "nanbeichao",
+        "sui-tang",
+        "five-dynasties",
+        "song",
+        "liao-jin-yuan",
+        "ming",
+        "qing",
+        "modern"
+      ],
+      "description": "时代键（成书时代，12 值时代轴，见 reference/guji_search_ref/bookmeta.py）"
     }
   }
 }

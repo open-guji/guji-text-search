@@ -94,10 +94,10 @@ systemctl show guji-text-search -p MemoryCurrent -p MemoryPeak; free -m
 
 现在没有增量：换 book-text 快照就整库重建到新目录（`--data /var/lib/guji-text-search/data-新`），建好后改服务单元里的 `--data`、重启，确认 /healthz 的 corpus 版本变了再删旧目录。
 
-## 6. 找原典排序 `rank=origin`（0.1.7 起，给 Deploy）
+## 6. 原典加分排序（0.1.8 起，给 Deploy）
 
-引擎 0.1.7 支持搜索参数 `rank=origin`：书按「成书年代早、命中段数多」排，用来找原典（S7 76 句 MRR@10 0.41 → 0.85、R@1 0.22 → 0.75，见 `docs/ranking-origin.md`）。默认 `rank=count` 不变。
-需要数据目录里有 `book_meta.json`（每部书的成书时代与作者年，约 200 KB）。没有这个文件就报 `unsupported`，别的功能不受影响。**升级引擎后做一次，换语料后重做**。
+引擎 0.1.8 的默认排序给「原典」加分：一次搜索命中的书里成书年代最早的一批（不晚于最早者 50 年）得分加 3，其余按命中段数（见 `docs/ranking-origin.md`）。**没有 `rank` 参数，不设开关**（0.1.7 的 `rank=origin` 已去掉，网站放行 `rank` 的改动可以留着，没有影响）。S7 76 句：MRR@10 0.39 → 0.84、R@1 0.21 → 0.76。
+需要数据目录里有 `book_meta.json`（每部书的成书时代与作者年，约 200 KB）；**没有这个文件就按命中段数排，别的功能不受影响**。0.1.7 已经装过的机器不用再装，升级到 0.1.8 重启即生效。
 
 **最省事：用仓里现成的文件**（`engines/manticore/deploy/book_meta.json`，由 book-index@bb42b20502a 对 book-text@c76c233 的全部书生成，8267／8791 部有数据；`source` 字段记了来源）。随代码一起推到搜索机即可，不需要 book-index：
 
@@ -106,8 +106,8 @@ systemctl show guji-text-search -p MemoryCurrent -p MemoryPeak; free -m
 sudo install -o guji-search -g guji-search -m 644 /opt/guji-text-search/engines/manticore/deploy/book_meta.json /var/lib/guji-text-search/data/book_meta.json
 sudo systemctl restart guji-text-search          # 引擎启动时才加载
 TOKEN=$(sudo sed -n 's/^GUJI_SEARCH_TOKEN=//p' /etc/guji-text-search.env)
-curl -s -H "X-FT-Token: $TOKEN" localhost:8765/v1/capabilities | grep -o 'rank=origin'    # 有输出才算加载成功
-curl -s -H "X-FT-Token: $TOKEN" 'localhost:8765/v1/search?q=%E5%AD%B8%E8%80%8C%E6%99%82%E7%BF%92%E4%B9%8B%E4%B8%8D%E4%BA%A6%E8%AA%AA%E4%B9%8E&rank=origin&limit=3&per_book=1' \
+curl -s -H "X-FT-Token: $TOKEN" localhost:8765/v1/capabilities | grep -o '原典加分'    # 有输出才算加载成功
+curl -s -H "X-FT-Token: $TOKEN" 'localhost:8765/v1/search?q=%E5%AD%B8%E8%80%8C%E6%99%82%E7%BF%92%E4%B9%8B%E4%B8%8D%E4%BA%A6%E8%AA%AA%E4%B9%8E&limit=3&per_book=1' \
   | python3 -c "import sys,json;print([g['book_id'] for g in json.load(sys.stdin)['groups']])"   # 第一本应是 d59f1iopaku8（論語）
 ```
 
@@ -118,7 +118,7 @@ git clone --depth 1 https://github.com/open-guji/book-index && B=$(git -C book-i
 python3 -m guji_manticore.bookmeta --ids <book-text>/index/texts --out book_meta.json --book-index book-index --source "book-index@$B"   # 约 3–5 分钟
 ```
 
-脚本末行打印 `book_meta.json: N/M 部书有时代或作者年`，期望 N/M 在 90% 以上。网站要用的话，由 Web 在 `/api/fulltext` 的参数白名单里放行 `rank`（只允许 `count`、`origin`）。
+脚本末行打印 `book_meta.json: N/M 部书有时代或作者年`，期望 N/M 在 90% 以上。
 
 ## 日志（12-07 起）
 

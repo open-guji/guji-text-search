@@ -32,14 +32,6 @@
         }
       ]
     },
-    "rank": {
-      "enum": [
-        "count",
-        "origin"
-      ],
-      "default": "count",
-      "description": "书的排序：count 按命中段数（默认）；origin 找原典，成书早者优先（可选，引擎不支持时报 unsupported）"
-    },
     "edition": {
       "$ref": "defs.json#/$defs/edition",
       "default": "default"

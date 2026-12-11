@@ -67,8 +67,16 @@ def year_est(b):  # 作者年；没有取时代中值；都没有 1300（不能�
     d = M(b); p = PI.get(d.get('period')) if d else None
     return MID[p] if p is not None else 1300
 
+def early_bonus(bonus=3.0, window=50):
+    """默认排序（12-11 Sheldon 定：只给原典加分）：命中的书里成书年代最早的一批（不晚于最早者 window 年）加 bonus，
+    得分 = ln(1+段数) + 加分；bonus=0 即现状。与 engines/manticore/guji_manticore/bookmeta.py 的 order 同一公式。"""
+    def f(h):
+        ys = {b: year_est(b) for b in h}; first = min(ys.values())
+        return sorted(h, key=lambda b: (-(math.log(1 + h[b]) + (bonus if ys[b] <= first + window else 0.0)), b))
+    return f
+
 def score_fn(scale=200.0, w=0.5):
-    """score = −年代/scale + w·ln(1+命中段数)；scale→∞ 即现状"""
+    """备选：全体按年代连续打分 −年代/scale + w·ln(1+段数)；12-10 版推荐，12-11 改用上面的只加分"""
     def f(h):
         return sorted(h, key=lambda b: (-(-year_est(b) / scale + w * math.log(1 + h[b])), b))
     return f
@@ -83,8 +91,9 @@ if __name__ == '__main__':
         try: return evaluate(f)
         finally: Q = keep
     print('| 方案 | 旧 41 句（先秦） MRR/R@1/R@10 | 新 35 句（唐以后） | 全部 76 句 |\n|---|---|---|---|')
-    for n, f in [('现状（命中段数多者优先）', score_fn(1e12)), ('推荐：年代/200 + 0.5·ln(1+段数)', score_fn(200, 0.5))]:
+    for n, f in [('现状（命中段数多者优先）', early_bonus(0)), ('**默认：最早一批加 3 分（窗口 50 年）**', early_bonus(3, 50)),
+                 ('备选：全体按年代连续打分', score_fn(200, 0.5))]:
         print(f'| {n} | ' + ' | '.join('/'.join(map(str, ev(f, qs))) for qs in (old, new, Q)) + ' |')
-    print('\n灵敏度（全部 76 句 MRR@10）：')
-    for sc in (50, 100, 200, 400):
-        print(sc, [ev(score_fn(sc, w), Q)[0] for w in (0.1, 0.25, 0.5, 1, 2)], '← w=0.1,0.25,0.5,1,2')
+    print('\n灵敏度（全部 76 句 MRR@10，行＝窗口年数，列＝加分 1,2,3,5,8）：')
+    for win in (0, 25, 50, 100, 150, 300):
+        print(win, [ev(early_bonus(bn, win), Q)[0] for bn in (1, 2, 3, 5, 8)])

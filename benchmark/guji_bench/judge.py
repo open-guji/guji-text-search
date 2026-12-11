@@ -48,7 +48,7 @@ def passage_ids(client, q, mode):
 
 
 # ---------- S7：找原典（排序，只出数字不判过） ----------
-def suite_source(client, ds, progress=print, k=10, rank_mode=None):
+def suite_source(client, ds, progress=print, k=10):
     """每句名句搜一次（plain、按书分组、取前 k 本书），看原典作品（qrels 里 grade 2 的书）排第几；同作品注本／别本（grade 1）另算一个宽松的 mrr_any。
     MRR@k、R@1、R@k；注疏转引排在原典前面就是扣分（排名往后）。引擎排序是自己定的，所以本套件只出数字，不参与等级。"""
     ds = Path(ds)
@@ -61,7 +61,7 @@ def suite_source(client, ds, progress=print, k=10, rank_mode=None):
     queries = jl(ds / 'suites/S7-source/queries.jsonl')
     ranks, any_ranks, rows, errors = [], [], [], []
     for q in queries:
-        status, body, _ = client.search(**{'q': q['q'], 'mode': 'plain', 'group': 'book', 'limit': k, 'per_book': 1, **({'rank': rank_mode} if rank_mode else {})})
+        status, body, _ = client.search(**{'q': q['q'], 'mode': 'plain', 'group': 'book', 'limit': k, 'per_book': 1})
         if status != 200:
             errors.append({'id': q['id'], 'q': q['q'], 'error': _err(status, body)})
             ranks.append(None)
@@ -81,9 +81,7 @@ def suite_source(client, ds, progress=print, k=10, rank_mode=None):
            f'r@{k}': round(sum(1 for r in ranks if r) / n, 4) if n else None,
            f'mrr_any@{k}': round(sum(1 / r if r else 0.0 for r in any_ranks) / n, 4) if n else None,
            'not_first': rows, 'errors': errors}
-    if rank_mode:
-        out['rank'] = rank_mode
-    progress(f'S7{" rank=" + rank_mode if rank_mode else ""} n={n} mrr@{k}={out[f"mrr@{k}"]} r@1={out["r@1"]}')
+    progress(f'S7 n={n} mrr@{k}={out[f"mrr@{k}"]} r@1={out["r@1"]}')
     return out
 
 

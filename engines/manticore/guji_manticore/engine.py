@@ -53,7 +53,7 @@ class Engine:
         self._vdone = OrderedDict()   # key -> [(id, book_no)]
         self._vrun = {}               # key -> Future
         self.nbooks = len(self.store.book_no)
-        self.bookmeta = bookmeta.load(Path(store_path).parent / bookmeta.FILE)   # 没有就不支持 rank=origin
+        self.bookmeta = bookmeta.load(Path(store_path).parent / bookmeta.FILE)   # 没有就按命中段数排（不加原典分）
         self.engine_name = f'manticore{("-" + manticore_version) if manticore_version else ""}+guji-{__version__}'
 
     # ---------- 公用 ----------
@@ -178,11 +178,6 @@ class Engine:
         group = params.get('group') or 'book'
         if group not in ('book', 'none'):
             raise BadQuery('group 必须是 book 或 none')
-        rank = params.get('rank') or 'count'
-        if rank not in ('count', 'origin'):
-            raise BadQuery('rank 必须是 count 或 origin')
-        if rank == 'origin' and self.bookmeta is None:
-            return self._err('unsupported', '本引擎没有加载书的时代表（book_meta.json），不支持 rank=origin')
         limit = _int(params, 'limit', 10, 1, 50)
         per_book = _int(params, 'per_book', 3, 1, 20)
         offset = _cursor_decode(params['cursor']) if params.get('cursor') else 0
@@ -213,10 +208,9 @@ class Engine:
                 agg[b] = agg.get(b, 0) + 1
             counts = sorted(agg.items(), key=lambda x: (-x[1], x[0]))
 
-        if rank == 'origin':   # 找原典：成书早者优先，见 docs/ranking-origin.md
-            meta = self.bookmeta['books']
-            counts = sorted(counts, key=lambda x: (-bookmeta.origin_score(meta, self.store.book_of[x[0]], x[1]),
-                                                   self.store.book_of[x[0]]))
+        if self.bookmeta is not None:   # 原典加分：最早一批书的得分加成，见 bookmeta.py
+            of, no = self.store.book_of, self.store.book_no
+            counts = [(no[b], n) for b, n in bookmeta.order(self.bookmeta['books'], [(of[b], n) for b, n in counts])]
 
         body = {'query': {'q': query.q, 'mode': mode, 'normalized': query.norm,
                           'truncated': query.truncated, 'near_active': query.near_active},
@@ -341,8 +335,8 @@ class Engine:
 
     def capabilities(self):
         return {'spec': SPEC, 'engine': self.engine_name, 'modes': ['plain', 'exact', 'near'], 'level': None,
-                'ranking': '书按命中段数降序、同数按书 id；书内按章号、段序号' + (
-                    '。rank=origin：书按「成书时代早、命中段数多、作者年早」的打分降序（找原典）' if self.bookmeta else ''),
+                'ranking': ('书按「原典加分」后的得分降序（命中段数多者在前；成书年代最早的一批书额外加分，视为原典）、同分按书 id；'
+                            if self.bookmeta else '书按命中段数降序、同数按书 id；') + '书内按章号、段序号',
                 'limits': {'max_q': g.MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None,
                            'timeout_ms': int(self.budget_s * 1000)},
                 'corpus': {'snapshot': self.store.meta['snapshot'], 'books': self.nbooks,

@@ -1,13 +1,15 @@
-"""书的成书年代：给 `rank=origin`（找原典排序）用。
+"""书的成书年代，给默认排序「原典加分」用。
 
 数据来自 open-guji/book-index：Work 的 `period`（12 值时代轴，成书时代，不用显示用的 `dynasty`，它会取整理本／注者的时代而出错），
 加第一个有生卒年的责任者的年份（Entity `dates`：卒年，否则生年+30，否则活动年）。研究与对比见 docs/ranking-origin.md。
 
-打分（S7 76 句，MRR@10 0.406 → 0.848，R@1 0.224 → 0.750）：
-    年代 = 作者年；没有就取时代中值（PERIOD_YEAR）；时代也没有就 UNKNOWN_YEAR
-    score = −年代/YEAR_SCALE + W_COUNT·ln(1+命中段数)
-分高者在前，同分按书 id，保证确定。YEAR_SCALE=200：差 200 年约抵 e^2≈7 倍的命中段数。
-作者年缺失时**不能**当 0（会让没年份的总集、类书排到前面），所以退回时代中值。
+排序（Sheldon 12-11 定：只给原典加分，不设开关）：
+    一次搜索命中的书里，成书年代最早的那一批（不晚于最早者 EARLY_WINDOW 年）视为原典，得分加 EARLY_BONUS；
+    其余不动。 得分 = ln(1+命中段数) + 加分，高者在前，同分按书 id，保证确定。
+    S7 76 句：MRR@10 0.387 → 0.839，R@1 0.211 → 0.763（线上机 count 数字）。
+年代 = 作者年；没有就取时代中值（PERIOD_YEAR）；时代也没有就 UNKNOWN_YEAR。
+作者年缺失**不能**当 0（会让没年份的总集、类书算成最早），所以退回时代中值。
+没有 book_meta.json 时引擎退回按命中段数排。
 
 用法（生成 data/book_meta.json，只含语料里的书）：
     python -m guji_manticore.bookmeta --data DATA_DIR --book-index /path/to/book-index
@@ -25,8 +27,8 @@ PERIODS = ['pre-qin', 'qin-han', 'three-kingdoms', 'jin', 'nanbeichao', 'sui-tan
 PERIOD_IDX = {p: i for i, p in enumerate(PERIODS)}
 PERIOD_YEAR = [-400, 0, 250, 320, 500, 750, 950, 1100, 1250, 1500, 1750, 1930]   # 与 PERIODS 对应的中值年
 UNKNOWN_YEAR = 1300
-YEAR_SCALE = 200.0
-W_COUNT = 0.5
+EARLY_WINDOW = 50      # 年：与最早者相差不超过这个数的书都算「最早一批」
+EARLY_BONUS = 3.0      # 加在 ln(1+命中段数) 上；3 约等于抵 20 倍的命中段数
 FILE = 'book_meta.json'
 
 
@@ -38,8 +40,16 @@ def book_year(meta, book_id):
     return PERIOD_YEAR[p] if p is not None else UNKNOWN_YEAR
 
 
-def origin_score(meta, book_id, count):
-    return -book_year(meta, book_id) / YEAR_SCALE + W_COUNT * math.log(1 + count)
+def order(meta, counts):
+    """counts: [(book_id, 命中段数)] → 同样的元素，按「原典加分」后的得分降序，同分按书 id。"""
+    if not counts:
+        return []
+    years = {b: book_year(meta, b) for b, _ in counts}
+    first = min(years.values())
+    def key(x):
+        b, n = x
+        return (-(math.log(1 + n) + (EARLY_BONUS if years[b] <= first + EARLY_WINDOW else 0.0)), b)
+    return sorted(counts, key=key)
 
 
 def load(path):

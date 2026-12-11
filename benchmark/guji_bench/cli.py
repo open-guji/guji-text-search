@@ -100,8 +100,6 @@ def main(argv=None):
         log('S5 …'); res['S5-behavior'] = suite_behavior(client, a.dataset, corpus, client.schema_failures, log)
     if 'S7' in want:
         log('S7 …'); res['S7-source'] = suite_source(client, a.dataset, log)
-        if 'origin' in str(caps.get('ranking', '')):   # 引擎声明支持 rank=origin 才跑，只出数字
-            log('S7 rank=origin …'); res['S7-source']['rank_origin'] = suite_source(client, a.dataset, log, rank_mode='origin')
     if 'S6' in want:
         log('S6 …'); res['S6-perf'] = suite_perf(client, a.dataset, a.cold_cmd, log)
 

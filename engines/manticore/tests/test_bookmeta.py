@@ -1,4 +1,4 @@
-"""rank=origin 的打分与书表生成（不需要 Manticore）。"""
+"""默认排序的「原典加分」打分与书表生成（不需要 Manticore）。"""
 import json
 import sys
 from pathlib import Path
@@ -7,17 +7,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from guji_manticore import bookmeta  # noqa: E402
 
 
-def test_earlier_beats_more_hits():
+def test_earliest_group_gets_bonus():
+    meta = {'old': (0, None), 'old2': (0, -380), 'mid': (7, None), 'late': (10, None)}
+    counts = [('late', 5), ('mid', 30), ('old', 1), ('old2', 1), ('x', 3)]   # x 不在表里＝年代未知（1300）
+    got = [b for b, _ in bookmeta.order(meta, counts)]
+    assert got == ['old', 'old2', 'mid', 'late', 'x']      # 最早一批（窗口内）加分排前；其余按命中段数
+
+
+def test_many_more_hits_still_beats_bonus_and_empty_ok():
     meta = {'old': (0, None), 'late': (10, None)}
-    assert bookmeta.origin_score(meta, 'old', 1) > bookmeta.origin_score(meta, 'late', 500)
+    assert [b for b, _ in bookmeta.order(meta, [('old', 1), ('late', 500)])] == ['late', 'old']
+    assert bookmeta.order(meta, []) == []
 
 
-def test_author_year_beats_period_and_missing_is_not_zero():
-    meta = {'a': (7, 1090), 'b': (7, 1155), 'c': (7, None), 'u': (None, None)}
-    assert bookmeta.origin_score(meta, 'a', 1) > bookmeta.origin_score(meta, 'b', 1)        # 同代作者年早者先
-    assert bookmeta.book_year(meta, 'c') == 1100 and bookmeta.book_year(meta, 'u') == bookmeta.UNKNOWN_YEAR
-    assert bookmeta.origin_score(meta, 'a', 1) > bookmeta.origin_score(meta, 'zzz', 1)       # 书不在表里按未知算，不当 0 年
-    assert bookmeta.origin_score(meta, 'a', 5) > bookmeta.origin_score(meta, 'a', 1)
+def test_missing_author_year_is_not_zero():
+    meta = {'a': (7, None), 'b': (10, None)}
+    assert bookmeta.book_year(meta, 'a') == 1100 and bookmeta.book_year(meta, 'zzz') == bookmeta.UNKNOWN_YEAR
 
 
 def test_build_from_book_index(tmp_path):

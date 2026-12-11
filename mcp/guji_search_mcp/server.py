@@ -93,8 +93,12 @@ class Backend:
         except (OSError, ValueError) as e:
             raise ToolError(f'连不上搜索服务：{e}')
 
-    def title(self, book_id):
-        return self.titles.get(book_id, book_id)
+    def title(self, book_id, books=None):
+        """书名：先用搜索响应里的 books 字典（引擎有书目时，规范 0.8.0），再用书名表，都没有就用书 id。"""
+        t = ((books or {}).get(book_id) or {}).get('title')
+        if t:
+            self.titles.setdefault(book_id, t)
+        return t or self.titles.get(book_id, book_id)
 
 
 def load_titles(src):
@@ -122,7 +126,7 @@ def build(backend):
         results = []
         for h in b['hits']:
             text = _unescape(_MARK.sub(lambda m: '】' if m.group(0) == '</mark>' else '【', h['snippet']))
-            results.append({'id': h['id'], 'book_id': h['book_id'], 'title': backend.title(h['book_id']),
+            results.append({'id': h['id'], 'book_id': h['book_id'], 'title': backend.title(h['book_id'], b.get('books')),
                             'chapter': h['chapter'], 'label': h.get('label'), 'text': text, 'url': h.get('url')})
         notes = [d['message'] for d in b.get('diagnostics', [])]
         if b['query']['truncated']:

@@ -113,10 +113,16 @@
         "enum": [
           "period",
           "year_from",
-          "year_to"
+          "year_to",
+          "author",
+          "title"
         ]
       },
-      "description": "支持的书目筛选；没有书目元数据时为空"
+      "description": "支持的书目筛选：有时代元数据才有 period／year_*，有书目才有 author／title（0.8.0）"
+    },
+    "catalog": {
+      "type": "boolean",
+      "description": "有书目：search 出 catalog 与 books（0.8.0）"
     }
   }
 }

@@ -8,11 +8,12 @@ import html
 import json
 
 from . import bookmeta as bm
+from .catalog import Catalog
 from .ids import DEFAULT_NS, format_ref, occurrence_ref, parse_ref, resolve_quote, valid_ns
 from .match import MAX_Q, BadQuery, find_spans, matches_passage, parse_query
 from .text import chapter_passages, charmap_version
 
-SPEC_VERSION = '0.7.0'
+SPEC_VERSION = '0.8.0'
 SORTS = ('default', 'order')
 MAX_BOOKS = 5000
 SNIPPET_RADIUS = 30
@@ -72,7 +73,8 @@ def _int(params, name, default, lo, hi):
 
 
 class NaiveIndex:
-    def __init__(self, corpus, snapshot='fixture', engine='naive-reference', bookmeta=None, namespace=DEFAULT_NS):
+    def __init__(self, corpus, snapshot='fixture', engine='naive-reference', bookmeta=None, namespace=DEFAULT_NS,
+                 bookinfo=None):
         """bookmeta：{'source': 'book-index@…', 'books': {书id: [时代序号, 作者年]}}，没有就不支持 period／year 筛选。"""
         if not valid_ns(namespace):
             raise ValueError(f'命名空间不合法：{namespace!r}')
@@ -80,6 +82,8 @@ class NaiveIndex:
         self.namespace = namespace
         self.engine = engine
         self.bookmeta = bookmeta
+        # bookinfo：{书id: 书记录 meta}（装载器给的书目），没有就不支持 author／title 筛选，也不出 catalog、books
+        self.catalog = Catalog(bookinfo) if bookinfo is not None else None
         # {(book, edition): [(chapter, seq, label, raw), ...]}，按章号、段序号排
         self.passages = {}
         for book, eds in corpus.items():
@@ -113,6 +117,9 @@ class NaiveIndex:
         filters = bm.parse_filters(params, _bad)
         if filters and self.bookmeta is None:
             raise Unsupported('本引擎没有书目元数据，不能按 period／year 筛选')
+        cfilters = Catalog.parse_filters(params, _bad)
+        if cfilters and self.catalog is None:
+            raise Unsupported('本引擎没有书目，不能按 author／title 筛选')
         books = params.get('books')
         if isinstance(books, str):
             books = [b for b in books.split(',') if b]
@@ -129,6 +136,8 @@ class NaiveIndex:
         if filters:
             meta = self.bookmeta['books']
             keys = [k for k in keys if bm.book_passes(meta.get(k[0]), filters)]
+        if cfilters:
+            keys = [k for k in keys if self.catalog.passes(k[0], cfilters)]
 
         by_book = []  # [(book, [hit...])]
         for book, ed in keys:
@@ -154,6 +163,7 @@ class NaiveIndex:
         if sort != 'default':
             body['query']['sort'] = sort
         body['query'].update(bm.echo(filters))
+        body['query'].update(cfilters)
         if group == 'book':
             page = by_book[offset:offset + limit]
             body['groups'] = [{'book_id': b, 'hit_count': len(h), 'group_capped': False,
@@ -164,6 +174,10 @@ class NaiveIndex:
             body['hits'] = [self._hit(query, *x) for x in flat[offset:offset + limit]]
             more = offset + limit < len(flat)
         body['next_cursor'] = _cursor_encode(offset + limit) if more else None
+        if self.catalog is not None:
+            body['catalog'] = Catalog.listing(self.catalog.matches(query, {b for b, _ in keys}))
+            shown = [g['book_id'] for g in body['groups']] if group == 'book' else [h['book_id'] for h in body['hits']]
+            body['books'] = self.catalog.books_dict(shown + [c['book_id'] for c in body['catalog']])
         body['diagnostics'] = diagnostics
         body['versions'] = self.versions()
         return body
@@ -228,7 +242,9 @@ class NaiveIndex:
         return {'spec': SPEC_VERSION, 'engine': self.engine, 'modes': ['plain', 'exact', 'near'], 'level': None,
                 'ranking': '书按命中段数降序、同数按书 id；书内按章号、段序号；sort=order 时书按书 id',
                 'sorts': list(SORTS),
-                'filters': ['period', 'year_from', 'year_to'] if self.bookmeta is not None else [],
+                'filters': (['period', 'year_from', 'year_to'] if self.bookmeta is not None else [])
+                + (['author', 'title'] if self.catalog is not None else []),
+                'catalog': self.catalog is not None,
                 'limits': {'max_q': MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None, 'timeout_ms': 0},
                 'corpus': {'snapshot': self.snapshot, 'namespace': self.namespace, 'books': len({b for b, _ in self.passages}),
                            'passages': sum(len(v) for v in self.passages.values())},

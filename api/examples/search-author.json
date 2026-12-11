@@ -1,0 +1,100 @@
+{
+  "request": {
+    "path": "/v1/search",
+    "params": {
+      "q": "學而",
+      "author": "朱熹"
+    }
+  },
+  "status": 200,
+  "response": {
+    "query": {
+      "q": "學而",
+      "mode": "plain",
+      "normalized": "学而",
+      "truncated": false,
+      "near_active": false,
+      "author": "朱熹"
+    },
+    "total": {
+      "passages": 2,
+      "books": 1,
+      "capped": false
+    },
+    "groups": [
+      {
+        "book_id": "d59df01bxyz1",
+        "hit_count": 2,
+        "group_capped": false,
+        "hits": [
+          {
+            "id": "guji:d59df01bxyz1.default:001.1",
+            "book_id": "d59df01bxyz1",
+            "chapter": "001",
+            "seq": 1,
+            "label": "卷一",
+            "length": 49,
+            "matches": [
+              {
+                "start": 4,
+                "end": 6,
+                "ref": "guji:d59df01bxyz1.default:001.1@學而[1]"
+              },
+              {
+                "start": 17,
+                "end": 19,
+                "ref": "guji:d59df01bxyz1.default:001.1@學而[2]"
+              },
+              {
+                "start": 37,
+                "end": 39,
+                "ref": "guji:d59df01bxyz1.default:001.1@學而[3]"
+              }
+            ],
+            "snippet": "夫子嘗言<mark>學而</mark>時習之，其義在是。又曰<mark>學而</mark>習之，蓋省文也。\n\n:zi[亻爾]…"
+          },
+          {
+            "id": "guji:d59df01bxyz1.default:002.1",
+            "book_id": "d59df01bxyz1",
+            "chapter": "002",
+            "seq": 1,
+            "label": "卷二",
+            "length": 21,
+            "matches": [
+              {
+                "start": 0,
+                "end": 2,
+                "ref": "guji:d59df01bxyz1.default:002.1@学而[1]"
+              }
+            ],
+            "snippet": "<mark>学而</mark>时习之，简体抄本。三人行必有我师焉。\n"
+          }
+        ]
+      }
+    ],
+    "next_cursor": null,
+    "catalog": [],
+    "books": {
+      "d59df01bxyz1": {
+        "title": "論語集注",
+        "authors": [
+          {
+            "name": "朱熹",
+            "role": "注"
+          }
+        ],
+        "edition_label": "維基文庫",
+        "period": "song",
+        "dynasty": "南宋"
+      }
+    },
+    "diagnostics": [],
+    "versions": {
+      "spec": "0.8.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@66e5a872",
+      "bookmeta": "book-index@fixture"
+    }
+  }
+}

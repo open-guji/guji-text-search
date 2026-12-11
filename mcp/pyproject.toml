@@ -1,6 +1,6 @@
 [project]
 name = "guji-search-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "古籍正文全文搜索的 MCP 服务（search、fetch），后端是任意实现了 api/ 的网址"
 requires-python = ">=3.10"
 license = "Apache-2.0"

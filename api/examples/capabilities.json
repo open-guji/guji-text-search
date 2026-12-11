@@ -5,7 +5,7 @@
   },
   "status": 200,
   "response": {
-    "spec": "0.7.0",
+    "spec": "0.8.0",
     "engine": "naive-reference",
     "modes": [
       "plain",
@@ -21,8 +21,11 @@
     "filters": [
       "period",
       "year_from",
-      "year_to"
+      "year_to",
+      "author",
+      "title"
     ],
+    "catalog": true,
     "limits": {
       "max_q": 64,
       "max_limit": 50,
@@ -37,7 +40,7 @@
       "passages": 9
     },
     "versions": {
-      "spec": "0.7.0",
+      "spec": "0.8.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

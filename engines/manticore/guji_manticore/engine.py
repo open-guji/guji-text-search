@@ -25,7 +25,7 @@ from . import __version__, bookmeta, tokens
 from .searchd import SqlError, SqlTimeout, sql
 from .store import Store
 
-SPEC = '0.7.0'
+SPEC = '0.8.0'
 BATCH = 4096
 VERIFIED_CACHE = 128   # 复核结果缓存条数（只存 [(id, book_no)]，按最近使用淘汰；索引换了要重启服务）
 
@@ -54,6 +54,8 @@ class Engine:
         self._vdone = OrderedDict()   # key -> [(id, book_no)]
         self._vrun = {}               # key -> Future
         self.nbooks = len(self.store.book_no)
+        info = self.store.bookinfo()                      # 书目（规范 0.8.0），旧段库没有就为 None
+        self.catalog = g.Catalog(info) if info is not None else None
         self.ns = self.store.meta.get('namespace') or 'guji'      # 0.4.2 以前的段库没有这一项
         self.bookmeta = bookmeta.load(Path(store_path).parent / bookmeta.FILE)   # 没有就按命中段数排（不加原典分）
         self.engine_name = f'manticore{("-" + manticore_version) if manticore_version else ""}+guji-{__version__}'
@@ -195,6 +197,9 @@ class Engine:
         filters = bm.parse_filters(params, _bad)
         if filters and self.bookmeta is None:
             return self._err('unsupported', '本引擎没有书目元数据，不能按 period／year 筛选')
+        cfilters = g.Catalog.parse_filters(params, _bad)
+        if cfilters and self.catalog is None:
+            return self._err('unsupported', '本引擎没有书目，不能按 author／title 筛选')
         books = params.get('books')
         if isinstance(books, str):
             books = [b for b in books.split(',') if b]
@@ -211,6 +216,12 @@ class Engine:
             meta = self.bookmeta['books']
             allowed = {no for b, no in self.store.book_no.items() if bm.book_passes(meta.get(b), filters)}
             book_filter = allowed if book_filter is None else book_filter & allowed
+        if cfilters:
+            allowed = {no for b, no in self.store.book_no.items() if self.catalog.passes(b, cfilters)}
+            book_filter = allowed if book_filter is None else book_filter & allowed
+        found = []
+        if self.catalog is not None:     # 题名、作者含查询的书（与筛选取交集）
+            found = self.catalog.matches(query, None if book_filter is None else {self.store.book_of[n] for n in book_filter})
         if mode == 'near' and not query.near_active:
             diagnostics.append({'code': 'near_short_query', 'message': '查询不足 4 字，near 等同 plain'})
 
@@ -228,9 +239,11 @@ class Engine:
 
         if sort == 'order':             # 书按书 id（书号按书 id 顺序分配）
             counts = sorted(counts)
-        elif self.bookmeta is not None:   # 原典加分：最早一批书的得分加成，见 bookmeta.py
+        elif self.bookmeta is not None or found:   # 原典加分、题名加分，见 bookmeta.py
             of, no = self.store.book_of, self.store.book_no
-            counts = [(no[b], n) for b, n in bookmeta.order(self.bookmeta['books'], [(of[b], n) for b, n in counts])]
+            titled = bookmeta.title_bonus(found)
+            meta = self.bookmeta['books'] if self.bookmeta is not None else None
+            counts = [(no[b], n) for b, n in bookmeta.order(meta, [(of[b], n) for b, n in counts], titled)]
 
         body = {'query': {'q': query.q, 'mode': mode, 'normalized': query.norm,
                           'truncated': query.truncated, 'near_active': query.near_active},
@@ -240,6 +253,7 @@ class Engine:
         if sort != 'default':
             body['query']['sort'] = sort
         body['query'].update(bm.echo(filters))
+        body['query'].update(cfilters)
 
         def ids_for(book_no, start, k):
             if verified is not None:
@@ -272,6 +286,10 @@ class Engine:
             body['hits'] = [self._hit(query, rows[i]) for i in picked]
             more = offset + limit < body['total']['passages']
         body['next_cursor'] = _cursor_encode(offset + limit) if more else None
+        if self.catalog is not None:
+            body['catalog'] = g.Catalog.listing(found)
+            shown = [x['book_id'] for x in body['groups']] if group == 'book' else [h['book_id'] for h in body['hits']]
+            body['books'] = self.catalog.books_dict(shown + [c['book_id'] for c in body['catalog']])
         body['diagnostics'] = diagnostics
         body['versions'] = self.versions()
         return body
@@ -361,9 +379,12 @@ class Engine:
     def capabilities(self):
         return {'spec': SPEC, 'engine': self.engine_name, 'modes': ['plain', 'exact', 'near'], 'level': None,
                 'ranking': ('书按「原典加分」后的得分降序（命中段数多者在前；成书年代最早的一批书额外加分，视为原典）、同分按书 id；'
-                            if self.bookmeta else '书按命中段数降序、同数按书 id；') + '书内按章号、段序号；sort=order 时书按书 id',
+                            if self.bookmeta else '书按命中段数降序、同数按书 id；')
+                + ('题名含查询的书另加分（题名就是查询的加得更多）；' if self.catalog is not None else '') + '书内按章号、段序号；sort=order 时书按书 id',
                 'sorts': ['default', 'order'],
-                'filters': ['period', 'year_from', 'year_to'] if self.bookmeta is not None else [],
+                'filters': (['period', 'year_from', 'year_to'] if self.bookmeta is not None else [])
+                + (['author', 'title'] if self.catalog is not None else []),
+                'catalog': self.catalog is not None,
                 'limits': {'max_q': g.MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None,
                            'timeout_ms': int(self.budget_s * 1000)},
                 'corpus': {'snapshot': self.store.meta['snapshot'], 'namespace': self.ns, 'books': self.nbooks,

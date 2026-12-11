@@ -21,3 +21,6 @@
 {"id": "B21", "name": "year_from 大于 year_to 报 bad_query（0.5.0）", "path": "/v1/search", "params": {"q": "學而", "year_from": 1500, "year_to": 1000}, "expect": {"status": 400, "error": "bad_query"}}
 {"id": "B22", "name": "period 筛选只去书、不改书内计数（0.5.0，无元数据的引擎应回 unsupported）", "path": "/v1/search", "params": {"q": "學而", "period": "pre-qin,qin-han"}, "expect": {"status": 200, "needs_filters": true, "filtered_subset": true}}
 {"id": "B23", "name": "year 筛选只去书、不改书内计数（0.5.0，无元数据的引擎应回 unsupported）", "path": "/v1/search", "params": {"q": "學而", "year_to": 1000}, "expect": {"status": 200, "needs_filters": true, "filtered_subset": true}}
+{"id": "B24", "name": "未知 target 报 bad_query（0.9.0）", "path": "/v1/search", "params": {"q": "學而", "target": "chapters"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B25", "name": "target=headings 每条命中带 section，且是章节头（0.9.0，没有标题树的引擎应回 unsupported）", "path": "/v1/search", "params": {"q": "學而", "target": "headings", "group": "none"}, "expect": {"status": 200, "needs_targets": "headings", "hits.section_first": true}}
+{"id": "B26", "name": "author 筛选：结果书的作者都含该名（0.8.0，没有书目的引擎应回 unsupported）", "path": "/v1/search", "params": {"q": "學而", "author": "朱熹"}, "expect": {"status": 200, "needs_catalog": true, "groups.author_contains": "朱熹"}}

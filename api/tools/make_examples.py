@@ -18,6 +18,7 @@ CASES = [
     ('search-filter', '/v1/search', {'q': '學而', 'period': 'song,ming', 'sort': 'order'}),
     ('search-catalog', '/v1/search', {'q': '论语'}),
     ('search-author', '/v1/search', {'q': '學而', 'author': '朱熹'}),
+    ('search-headings', '/v1/search', {'q': '學而', 'target': 'headings'}),
     ('search-near-short', '/v1/search', {'q': '學而', 'mode': 'near', 'books': 'd59df01avcw0'}),
     ('fetch', '/v1/fetch', {'id': 'guji:d59df01avcw0.default:001.1@學而時習之[1]', 'context': 1}),
     ('list', '/v1/list', {'book': 'd59df01avcw0'}),

@@ -175,6 +175,14 @@
           "type": "string"
         }
       }
+    },
+    "path": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "从章到本段所属标题的标题链（0.9.0）；章首不是标题时第一项是章号"
     }
   }
 }

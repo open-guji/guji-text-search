@@ -70,6 +70,12 @@
         "title": {
           "type": "string",
           "description": "给了 title 时回显（归一后）"
+        },
+        "target": {
+          "enum": [
+            "headings"
+          ],
+          "description": "target 不是 passages 时回显"
         }
       }
     },
@@ -246,6 +252,9 @@
             "null"
           ]
         },
+        "path": {
+          "$ref": "defs.json#/$defs/path"
+        },
         "length": {
           "type": "integer",
           "minimum": 1,
@@ -288,6 +297,42 @@
             "number",
             "null"
           ]
+        },
+        "section": {
+          "type": "object",
+          "description": "target=headings 时：这个标题所领的一节（0.9.0）",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "title",
+            "path",
+            "first",
+            "last",
+            "passages"
+          ],
+          "properties": {
+            "level": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            "title": {
+              "type": "string"
+            },
+            "path": {
+              "$ref": "defs.json#/$defs/path"
+            },
+            "first": {
+              "$ref": "defs.json#/$defs/passage_ref"
+            },
+            "last": {
+              "$ref": "defs.json#/$defs/passage_ref"
+            },
+            "passages": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         }
       }
     }

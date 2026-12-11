@@ -63,3 +63,9 @@ def test_jsonl_same_as_reference(pair):
         a, b = eng.handle(path, p), naive.handle(path, p)
         assert a[0] == b[0] and strip(a[1]) == strip(b[1]), (path, p)
     assert eng.handle('/v1/fetch', {'id': 'guji:lunyu.default:0001.1'})[0] == 404
+    # 0.9.0 索引属性：时代序号＋1、成书年
+    from guji_manticore.searchd import sql
+    no = {r['book']: r['period'] for r in sql(eng.endpoint, 'SELECT book, period, year FROM corpus_rt LIMIT 100')}
+    years = {r['book']: r['year'] for r in sql(eng.endpoint, 'SELECT book, year FROM corpus_rt LIMIT 100')}
+    bn = eng.store.book_no
+    assert no[bn['Gz_A1']] == 11 and years[bn['Gz_A1']] == 1737 and no[bn['lunyu']] == 1 and years[bn['lunyu']] == -450

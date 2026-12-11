@@ -20,6 +20,7 @@ from pathlib import Path
 
 import guji_search_ref as g
 
+from guji_search_ref.bookmeta import PERIOD_IDX, book_year
 from guji_search_ref.loaders import book_passages, open_loader
 
 from .store import INDEXES, SCHEMA
@@ -111,12 +112,27 @@ def build_store(loader, data, jobs=4, commit=''):
     return meta
 
 
+YEAR_NONE = -9999     # 年份属性：不明（YEAR_MIN 是 -3000）
+
+
+def book_attrs(c):
+    """{(书号, 版本): (时代属性, 年份属性)}：时代 = 时代序号＋1（0 为不明）；年份 = 作者年，没有取时代中值，都没有为 YEAR_NONE。"""
+    out = {}
+    for no, ed, period, year in c.execute('SELECT book_no, edition, period, year FROM bookinfo'):
+        p = PERIOD_IDX.get(period)
+        y = book_year((p, year))
+        out[(no, ed)] = (0 if p is None else p + 1, YEAR_NONE if y is None else y)
+    return out
+
+
 def tsv(data):
-    """indexer 的 tsvpipe：id、book、grams、chars。"""
+    """indexer 的 tsvpipe：id、book、hlev、period、year、grams、chars（规范 0.9.0 起多三个整数属性）。"""
     c = sqlite3.connect((data / 'store.sqlite').as_uri() + '?mode=ro', uri=True)
+    attrs = book_attrs(c)
     out = sys.stdout
-    for pid, book_no, norm in c.execute('SELECT id, book_no, norm FROM p ORDER BY id'):
-        out.write(f'{pid}\t{book_no}\t{tokens.grams(norm)}\t{tokens.chars(norm)}\n')
+    for pid, book_no, ed, hlev, norm in c.execute('SELECT id, book_no, edition, hlev, norm FROM p ORDER BY id'):
+        per, yr = attrs.get((book_no, ed), (0, YEAR_NONE))
+        out.write(f'{pid}\t{book_no}\t{hlev}\t{per}\t{yr}\t{tokens.grams(norm)}\t{tokens.chars(norm)}\n')
 
 
 def write_conf(data, port=19308, threads=2, rt_mem='32M', indexer_mem='256M'):
@@ -127,6 +143,9 @@ def write_conf(data, port=19308, threads=2, rt_mem='32M', indexer_mem='256M'):
  type = tsvpipe
  tsvpipe_command = {py} -m guji_manticore.build tsv --data {shlex.quote(str(data))}
  tsvpipe_attr_uint = book
+ tsvpipe_attr_uint = hlev
+ tsvpipe_attr_uint = period
+ tsvpipe_attr_bigint = year
  tsvpipe_field = grams
  tsvpipe_field = chars
 }}
@@ -140,6 +159,9 @@ index {TABLE} {{
  rt_field = grams
  rt_field = chars
  rt_attr_uint = book
+ rt_attr_uint = hlev
+ rt_attr_uint = period
+ rt_attr_bigint = year
  rt_mem_limit = {rt_mem}{COMMON}
 }}
 indexer {{

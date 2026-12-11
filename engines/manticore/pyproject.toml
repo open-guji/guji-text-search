@@ -4,7 +4,7 @@ version = "0.8.0"
 description = "古籍全文搜索的 Manticore 引擎实现（api/ 规范）"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-dependencies = []
+dependencies = ["guji-search-spec>=0.1,<0.2"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

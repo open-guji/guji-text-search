@@ -1,22 +1,19 @@
 name: api
 on:
   pull_request:
-    paths: ['api/**', '.github/workflows/api.yml']
+    paths: ['pyproject.toml', 'api/**', '.github/workflows/api.yml']
   push:
-    branches: [main]
-    paths: ['api/**', '.github/workflows/api.yml']
+    branches: [main, dev]
+    paths: ['pyproject.toml', 'api/**', '.github/workflows/api.yml']
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -e '.[test]'
-      - run: python -m pytest -q
+      - run: python -m pytest -q api/tests
       - name: 样例与参考实现一致
-        run: python tools/make_examples.py && git diff --exit-code examples
+        run: python api/tools/make_examples.py && git diff --exit-code api/examples

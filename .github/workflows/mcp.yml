@@ -1,10 +1,10 @@
 name: mcp
 on:
   pull_request:
-    paths: ['mcp/**', 'api/**', '.github/workflows/mcp.yml']
+    paths: ['pyproject.toml', 'mcp/**', 'api/**', '.github/workflows/mcp.yml']
   push:
-    branches: [main]
-    paths: ['mcp/**', 'api/**', '.github/workflows/mcp.yml']
+    branches: [main, dev]
+    paths: ['pyproject.toml', 'mcp/**', 'api/**', '.github/workflows/mcp.yml']
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -e 'api[test]' -e 'mcp[test]'
+      - run: pip install -e '.[test]' -e 'mcp[test]'
       - run: python -m pytest -q mcp

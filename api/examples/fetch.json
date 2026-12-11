@@ -33,7 +33,7 @@
       }
     ],
     "versions": {
-      "spec": "0.10.0",
+      "spec": "0.1.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

@@ -14,7 +14,7 @@ from .ids import DEFAULT_NS, format_ref, occurrence_ref, parse_ref, resolve_quot
 from .match import MAX_Q, BadQuery, find_spans, matches_passage, parse_query
 from .text import charmap_version
 
-SPEC_VERSION = '0.10.0'
+SPEC_VERSION = '0.1.0'
 SORTS = ('default', 'order')
 TARGETS = ('passages', 'headings')
 MAX_BOOKS = 5000

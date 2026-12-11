@@ -20,10 +20,9 @@ CHANGELOG.md
 ## 本地跑
 
 ```bash
-cd api
-pip install -e '.[test]'
-python -m pytest -q
-python tools/make_examples.py   # 改了实现后重生样例
+pip install -e '.[test]'      # 在仓根；pyproject.toml 在仓根（spec 包）
+python -m pytest -q api/tests
+python api/tools/make_examples.py   # 改了实现后重生样例
 ```
 
-别的部分用参考实现：`pip install -e api`，然后 `import guji_search_ref`。
+别的部分用参考实现：`pip install -e .`（仓根），然后 `import guji_search_ref`。

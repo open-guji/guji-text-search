@@ -31,7 +31,7 @@ git remote add origin https://github.com/open-guji/book-text
 git sparse-checkout set --no-cone '/index/texts/' '/Work/*/*/*/*/default/*.md' '/Book/*/*/*/*/default/*.md'
 git fetch --depth 1 --filter=blob:none origin c76c233eda8aa3bd46a6689e6e0f17cfe461848f && git checkout FETCH_HEAD
 cd -
-pip install -e api
+pip install -e .
 git clone --filter=blob:none https://github.com/open-guji/book-index && git -C book-index checkout 78ea2b999c4   # 书目与标题（S9 要）
 python dataset/tools/gen_truth.py --text-root book-text --commit c76c233eda8aa3bd46a6689e6e0f17cfe461848f \
     --book-index book-index --book-index-commit 78ea2b999c4

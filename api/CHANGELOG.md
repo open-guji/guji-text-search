@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.6.0（2026-12-11）
+限流（`spec.md` §4.7）：429 错误码三个、`RateLimit-*` 响应头、可选 `/v1/limits`。参考实现不限流。
+
 ## 0.5.0（2026-12-11）
 `sort=order`、书目筛选 `period`／`year_from`／`year_to`（参考实现 `bookmeta.py`，`NaiveIndex(bookmeta=…)`，没有元数据时回 `unsupported`）。Schema 与样例 `examples/search-filter.json`。
 

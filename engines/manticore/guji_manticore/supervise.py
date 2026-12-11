@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .engine import Engine
 from .searchd import Searchd
+from .limits import Limiter, Policy
 from .server import lifecycle_line, make_server
 
 
@@ -27,6 +28,9 @@ def main(argv=None):
     ap.add_argument('--queue', type=int, default=4)
     ap.add_argument('--manticore-version', default='')
     ap.add_argument('--site-url', default='https://www.openguji.com', help='阅读页链接的站点；空串则不出 url')
+    ap.add_argument('--no-limits', action='store_true', help='关掉分层限流（规范 §4.7）')
+    ap.add_argument('--trusted-proxy', action='append', default=[],
+                    help='可采信 X-Forwarded-For 的反向代理网段，可多次；默认只有本机。带服务令牌的请求总是采信')
     ap.add_argument('--no-request-log', action='store_true', help='不输出请求摘要日志（默认每个 /v1/* 一行 JSON 到 stdout，即 journald）')
     a = ap.parse_args(argv)
     stop = threading.Event()
@@ -38,7 +42,9 @@ def main(argv=None):
                      site_url=a.site_url or None)
         srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
                           monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None,
-                          log=None if a.no_request_log else (lambda line: print(line, flush=True)))
+                          log=None if a.no_request_log else (lambda line: print(line, flush=True)),
+                          limiter=None if a.no_limits else Limiter(
+                              Policy(trusted_proxies=tuple(a.trusted_proxy) or Policy().trusted_proxies)))
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         print(lifecycle_line('start', eng.versions(), host=a.host, port=a.port), flush=True)

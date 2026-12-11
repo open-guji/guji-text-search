@@ -1,6 +1,6 @@
 # Manticore 引擎
 
-实现 `api/` 规范 0.5.0。倒排在 Manticore（单字＋相邻双字 token，带位置），原文与归一字流在 SQLite；判定语义一律调用 `api` 的参考实现，所以在同一语料上与朴素参考引擎逐字节相同（`tests/test_engine.py` 对拍）。
+实现 `api/` 规范 0.6.0。倒排在 Manticore（单字＋相邻双字 token，带位置），原文与归一字流在 SQLite；判定语义一律调用 `api` 的参考实现，所以在同一语料上与朴素参考引擎逐字节相同（`tests/test_engine.py` 对拍）。
 
 ```
 guji_manticore/
@@ -9,7 +9,8 @@ guji_manticore/
   build.py      建库：book-text → 段库 → indexer 建普通索引 → ATTACH 到 RT 表
   searchd.py    起停 searchd；/sql 客户端（带 warning/error 一律抛错，不把截断结果当完整）
   engine.py     search / fetch / list / capabilities
-  server.py     HTTP 服务（限并发、排队满回 busy）
+  server.py     HTTP 服务（限并发、排队满回 busy；分层限流）
+  limits.py     分层限流（规范 §4.7，思路取自 CBDB 全文搜索 API，MIT）
   supervise.py  searchd 与 HTTP 服务一起跑，给 systemd 用
 deploy/         systemd 单元模板（限内存）
 tests/          样例语料上与参考引擎对拍、benchmark 达 L3（需 MANTICORE_BIN）

@@ -32,7 +32,7 @@ def dataset(tmp_path_factory):
                 (d / f'{ch}.md').write_text(md)
     ds = tmp / 'dataset'
     shutil.copytree(ROOT / 'dataset/suites', ds / 'suites',
-                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'S7-source'))
+                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'catalog.tsv', 'S7-source'))
     s7 = ds / 'suites/S7-source'
     s7.mkdir()
     # 两条小题：同一句「學而」，原典分别指到命中更多的书（应排第 1）和命中较少的书（应排第 2）
@@ -150,7 +150,7 @@ def test_jsonl_corpus_end_to_end(tmp_path):
     src = ROOT / 'api/tests/fixtures/cbdb-demo.jsonl'
     ds = tmp_path / 'dataset'
     shutil.copytree(ROOT / 'dataset/suites', ds / 'suites',
-                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'hits.tsv', 'qrels.tsv'))
+                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'hits.tsv', 'qrels.tsv', 'catalog.tsv'))
     subprocess.run([sys.executable, str(ROOT / 'dataset/tools/gen_truth.py'), '--jsonl', str(src),
                     '--namespace', 'cbdb-demo', '--jobs', '1', '--dataset', str(ds)], check=True, capture_output=True)
     corpus = json.loads((ds / 'corpus/corpus.json').read_text())
@@ -158,11 +158,58 @@ def test_jsonl_corpus_end_to_end(tmp_path):
     truth = (ds / 'suites/S1-plain/truth.tsv').read_text()
     assert '\tlunyu\t' in truth and '\tGz_A1\t' in truth
     ld = JsonlLoader(src, namespace='cbdb-demo')
-    srv, url = start_background(NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace))
+    info = {r.id: r.meta for r in (ld.load(u) for u in ld.units())}
+    srv, url = start_background(NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace, bookinfo=info))
     try:
-        code, rep = run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S8')
+        code, rep = run(url, ds, tmp_path, suites='S1,S2,S3,S4,S5,S8,S9')
     finally:
         srv.shutdown()
     bad = {k: [r for r in v.get('rows', []) if not r['ok']][:3] for k, v in rep['suites'].items() if not v['ok']}
     assert bad == {} and rep['schema_failures'] == []
     assert rep['level'] == 'L3' and rep['corpus_match'] and code == 0
+    # S9：jsonl 的 sections 成了标题段，书目来自 jsonl 行；两组都真的判了
+    sec, tit = rep['suites']['S9-sections'], rep['suites']['S9-titles']
+    assert not sec.get('unsupported') and any(r['want'] for r in sec['rows'])
+    assert not tit.get('unsupported') and any(r['want'] for r in tit['rows'])
+    rows = {r['id']: r for r in rep['suites']['S5-behavior']['rows']}
+    assert all(rows[i]['ok'] for i in ('B24', 'B25', 'B26'))
+
+
+class WrongCatalog(NaiveIndex):
+    """catalog 次序颠倒、章节命中漏一条：S9 两组都应判出。"""
+
+    def search(self, params):
+        body = super().search(params)
+        if body.get('catalog'):
+            body['catalog'] = body['catalog'][::-1] if len(body['catalog']) > 1 else []
+        if params.get('target') == 'headings' and body.get('hits'):
+            body['hits'] = body['hits'][1:]
+        return body
+
+
+def test_s9_unsupported_and_caught(dataset, tmp_path):
+    """没有书目的参考引擎：S9-titles 记 unsupported、B26 要求 unsupported；有书目但 catalog 错的引擎被判出。"""
+    srv, url = start_background(NaiveIndex(FIXTURE, snapshot='book-text@fixture'))
+    try:
+        code, rep = run(url, dataset, tmp_path, suites='S5,S9')
+    finally:
+        srv.shutdown()
+    assert rep['suites']['S9-titles']['unsupported'] and rep['summary']['S9-titles'] == 'unsupported'
+    assert rep['suites']['S9-sections']['ok'] and rep['suites']['S5-behavior']['ok'] and code == 0
+
+    from guji_search_ref.loaders import corpus_dict
+    from guji_search_ref.loaders.jsonl import JsonlLoader
+    src = ROOT / 'api/tests/fixtures/cbdb-demo.jsonl'
+    ds = tmp_path / 'ds2'
+    shutil.copytree(ROOT / 'dataset/suites', ds / 'suites',
+                    ignore=shutil.ignore_patterns('truth.tsv', 'counts.tsv', 'hits.tsv', 'qrels.tsv', 'catalog.tsv'))
+    subprocess.run([sys.executable, str(ROOT / 'dataset/tools/gen_truth.py'), '--jsonl', str(src),
+                    '--namespace', 'cbdb-demo', '--jobs', '1', '--dataset', str(ds)], check=True, capture_output=True)
+    ld = JsonlLoader(src, namespace='cbdb-demo')
+    info = {r.id: r.meta for r in (ld.load(u) for u in ld.units())}
+    srv, url = start_background(WrongCatalog(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace, bookinfo=info))
+    try:
+        code, rep = run(url, ds, tmp_path, suites='S9')
+    finally:
+        srv.shutdown()
+    assert not rep['suites']['S9-titles']['ok'] and not rep['suites']['S9-sections']['ok'] and code == 1

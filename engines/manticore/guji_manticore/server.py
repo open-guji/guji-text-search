@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from .engine import Engine
+from .limits import Limiter, Policy, Rejected, cost_of
 from .metrics import Metrics, host_stats
 
 
@@ -54,7 +55,8 @@ def lifecycle_line(event, versions, **extra):
 
 
 def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, cors=False, token=None, monitor_token=None,
-                log=None):
+                log=None, limiter=None):
+    """limiter：limits.Limiter，给了就对 /v1/search、fetch、list、capabilities 分层限流并开 /v1/limits（规范 §4.7）。"""
     slots = threading.BoundedSemaphore(concurrency)
     metrics = Metrics()
     data_dir = Path(engine.store.path).parent
@@ -69,13 +71,17 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
                 pass
 
     class H(BaseHTTPRequestHandler):
-        def _send(self, status, body):
+        def _send(self, status, body, headers=None):
             data = json.dumps(body, ensure_ascii=False).encode()
             self.send_response(status)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Content-Length', str(len(data)))
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
             if cors:
                 self.send_header('Access-Control-Allow-Origin', '*')
+                self.send_header('Access-Control-Expose-Headers',
+                                 'RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After')
             self.end_headers()
             self.wfile.write(data)
 
@@ -102,12 +108,32 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
                 return self._send(404, {'error': {'code': 'not_found', 'message': '没有这个地址'}})
             if path == '/v1/health':
                 return self._send(*self._health())
+            ticket = None
+            if limiter is not None:
+                token_ok = bool(token) and hmac.compare_digest(self._given(), token.encode())
+                ident = limiter.identify(self.client_address[0], self.headers.get('X-Forwarded-For'), token_ok)
+                if path == '/v1/limits':
+                    return self._send(200, limiter.policy(ident))
+                try:
+                    ticket = limiter.acquire(ident, cost_of(path, params))
+                except Rejected as e:
+                    metrics.record(path, e.status, 0, e.code)
+                    _emit(path, params, e.status, {'error': {'code': e.code}}, 0)
+                    return self._send(e.status, {'error': {'code': e.code, 'message': str(e)}}, e.headers)
+            try:
+                return self._serve(path, params, ticket.headers if ticket else None)
+            finally:
+                if ticket:
+                    ticket.release()
+
+        def _serve(self, path, params, extra):
             t0 = time.monotonic()
             with lock:
                 if waiting[0] >= queue:
                     metrics.record(path, 503, 0, 'busy')
                     _emit(path, params, 503, {'error': {'code': 'busy'}}, 0)
-                    return self._send(503, {'error': {'code': 'busy', 'message': '排队已满，请稍后再试'}})
+                    return self._send(503, {'error': {'code': 'busy', 'message': '排队已满，请稍后再试'}},
+                                      {**(extra or {}), 'Retry-After': '2'})
                 waiting[0] += 1
             try:
                 with slots:
@@ -115,7 +141,7 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
                 ms = int((time.monotonic() - t0) * 1000)
                 metrics.record(path, status, ms, body.get('error', {}).get('code') if status != 200 else None)
                 _emit(path, params, status, body, ms)
-                self._send(status, body)
+                self._send(status, body, extra)
             finally:
                 with lock:
                     waiting[0] -= 1
@@ -159,12 +185,16 @@ def main(argv=None):
     ap.add_argument('--queue', type=int, default=8)
     ap.add_argument('--manticore-version', default='')
     ap.add_argument('--site-url', default='https://www.openguji.com', help='阅读页链接的站点；空串则不出 url')
+    ap.add_argument('--no-limits', action='store_true', help='关掉分层限流（规范 §4.7）')
+    ap.add_argument('--trusted-proxy', action='append', default=[],
+                    help='可采信 X-Forwarded-For 的反向代理网段，可多次；默认只有本机。带服务令牌的请求总是采信')
     a = ap.parse_args(argv)
+    pol = Policy(trusted_proxies=tuple(a.trusted_proxy) or Policy().trusted_proxies)
     eng = Engine(a.data / 'store.sqlite', a.searchd, budget_s=a.budget, manticore_version=a.manticore_version,
                      site_url=a.site_url or None)
     srv = make_server(eng, a.host, a.port, a.concurrency, a.queue, token=os.environ.get('GUJI_SEARCH_TOKEN') or None,
                       monitor_token=os.environ.get('GUJI_MONITOR_TOKEN') or None,
-                      log=lambda line: print(line, flush=True))
+                      log=lambda line: print(line, flush=True), limiter=None if a.no_limits else Limiter(pol))
     print(lifecycle_line('start', eng.versions(), host=a.host, port=a.port), flush=True)
     print(f'listening http://{a.host}:{a.port}', flush=True)
     try:

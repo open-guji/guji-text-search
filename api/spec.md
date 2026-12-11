@@ -1,6 +1,6 @@
 # 古籍正文全文搜索接口规范
 
-版本 **0.5.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+版本 **0.6.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
 「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
 
 本规范只管**正文全文**。书名、作者、朝代等元数据不在这里：全文接口只返回书 id，调用方要按书筛就先用元数据搜索拿到书 id，再传给 `books`。
@@ -145,6 +145,15 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 
 参数名与 [CBDB 全文搜索 API](https://github.com/cbdb-project/fulltext-search-api) 相同（它的 `period` 是朝代名，兼容层负责换算）。
 
+### 4.7 限流（0.6.0 起，公开部署应当实现）
+对外公开的部署**应当**按调用者限流，做法与 CBDB 全文搜索 API 的 [RATE_LIMITING](https://github.com/cbdb-project/fulltext-search-api/blob/main/docs/RATE_LIMITING.md) 一致：
+- 每个调用者（IP；经受信代理时取 `X-Forwarded-For` 里的读者地址）有请求速率桶、每分钟**成本预算**和并发上限；同一网段（IPv4 /24、IPv6 /56）另有共用桶；全局另有速率与预算。
+- 成本按请求轻重计：搜索比取原文贵，单字查询、`near`、多短语更贵（具体点数由实现定，`/v1/limits` 公开）。
+- 被拒时回 429（`rate_limited`、`budget_exceeded`、`too_many_concurrent`）或 503（`busy`），带 `Retry-After`（秒）。被拒的请求不扣已过各层的额度。
+- 受限的响应带 `RateLimit-Limit: <每分钟预算>;w=60`、`RateLimit-Remaining`、`RateLimit-Reset`。
+- `GET /v1/limits`（可选，不计成本）返回限流策略、各类请求的成本和调用者自己的剩余额度；不回显调用者地址。
+- 限流不改变任何响应的内容：通过了的请求，结果与不限流时完全相同。参考实现不限流。
+
 ---
 
 ## 5. 一致性等级
@@ -180,7 +189,10 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 | `bad_query` | 400 | 参数不合法、查询没有可检索字、游标无效 |
 | `unsupported` | 400 | 引擎不支持该模式或参数 |
 | `not_found` | 404 | `fetch`/`list` 的标识不存在 |
-| `busy` | 503 | 排队满 |
+| `rate_limited` | 429 | 单个调用者或其网段请求太频繁（§4.7） |
+| `budget_exceeded` | 429 | 单个调用者本分钟的成本预算用完（§4.7） |
+| `too_many_concurrent` | 429 | 单个调用者同时进行的请求太多（§4.7） |
+| `busy` | 503 | 排队满，或全局额度用完 |
 | `unavailable` | 503 | 索引未就绪、维护中 |
 | `timeout` | 504 | 超出时间预算，没有完整结果 |
 
@@ -189,6 +201,9 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 ---
 
 ## 变更
+
+### 0.6.0（2026-12-11）
+- 限流（§4.7）：错误码 `rate_limited`、`budget_exceeded`、`too_many_concurrent`（429），`RateLimit-*`、`Retry-After` 响应头，可选的 `/v1/limits`。
 
 ### 0.5.0（2026-12-11）
 - `search` 新增 `sort`（`default`／`order`）与书目筛选 `period`、`year_from`、`year_to`（§4.6），响应 `query` 回显；`versions.bookmeta`；`capabilities.sorts`、`capabilities.filters`。

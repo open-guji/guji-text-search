@@ -71,7 +71,7 @@
     "next_cursor": null,
     "diagnostics": [],
     "versions": {
-      "spec": "0.5.0",
+      "spec": "0.6.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

@@ -127,3 +127,12 @@ python3 -m guji_manticore.bookmeta --ids <book-text>/index/texts --out book_meta
 - journald 限额（机器上配一次，**生产机由 Deploy 做**）：`/etc/systemd/journald.conf.d/guji.conf` 写 `[Journal]` / `SystemMaxUse=500M` / `MaxRetentionSec=30day`，然后 `systemctl restart systemd-journald`。
 - 方案见项目文件 `web-logging/网站日志方案-v0.1.md`。
 - 启动与退出各写一行 `kind=ft_life`（`event=start|stop`，带 pid、引擎版本；stop 带 `reason`：SIGTERM／SIGINT／searchd_exited）。数重启：`journalctl -u guji-text-search -o cat | grep ft_life`；有 start 没有前一个 stop，就是被强杀（如内存不足）。
+
+## 7. 分层限流（0.4.0 起，给 Deploy 与 Web）
+
+引擎默认开分层限流（规范 §4.7）：按读者 IP 的请求速率（2 次／秒，突发 10）、每分钟成本预算（60 点：一次普通搜索 5 点，单字、near、多短语更贵）、每人并发 2；同一 /24 网段共用 4 倍额度；全局 10 次／秒、600 点／分钟。被拒回 429（或全局满时 503），带 `Retry-After` 与 `RateLimit-*` 头。
+
+- **谁不受限**：只带令牌、不带 `X-Forwarded-For` 的请求（MCP、live-check、跑分）不限；本机直连不带令牌时也不限。
+- **读者怎么被限**：网站边缘函数转发时带上读者 IP（`X-Forwarded-For: <读者 IP>`，连同 `X-FT-Token`）。带令牌时引擎才采信这个头。**边缘函数还没转发这个头之前，所有读者请求都算「服务自己」，不受限**，与 0.3 行为相同；要启用按读者限流，需要 Web 在 `/api/fulltext` 里加这个头。
+- 关掉：服务参数加 `--no-limits`。前面另有本机反向代理时用 `--trusted-proxy <网段>` 指明它。
+- 查看：`curl -s -H "X-FT-Token: $TOKEN" -H "X-Forwarded-For: 1.2.3.4" localhost:8765/v1/limits`。

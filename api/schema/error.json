@@ -20,6 +20,9 @@
             "bad_query",
             "unsupported",
             "not_found",
+            "rate_limited",
+            "budget_exceeded",
+            "too_many_concurrent",
             "busy",
             "unavailable",
             "timeout"

@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -e api -e 'benchmark[test]'
+      - run: pip install -e '.[test]'
       - run: python -m pytest -q benchmark/tests/test_live.py
       - name: Run live check
         if: ${{ github.event_name != 'pull_request' }}

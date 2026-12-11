@@ -9,7 +9,7 @@
    把本仓服务登记成网关里的远端库 `guji`，和方志等库一起查、按 RRF 合并。
 
 ```bash
-pip install -e api -e compat
+pip install -e . -e compat
 GUJI_SEARCH_URL=http://127.0.0.1:19309 python -m guji_cbdb_compat --port 8792
 # 上游引擎有书目（规范 0.8.0）时书名、作者、朝代都从上游来；旧引擎可另给 GUJI_TITLES=titles.json GUJI_BOOKMETA=book_meta.json
 curl 'http://127.0.0.1:8792/v1/search?q=舉人%20-知縣&scope=page&period=明'
@@ -47,7 +47,7 @@ token_env = "GUJI_SEARCH_TOKEN"     # 令牌放环境变量，不写进配置
 ## 测试
 
 ```bash
-pip install -e 'api[test]' -e 'compat[test]' httpx 'fulltext-search-api @ git+https://github.com/cbdb-project/fulltext-search-api@85ee2502c6c39024e40e85ec2ed28708cbee1f4b'
+pip install -e '.[test]' -e 'compat[test]' httpx 'fulltext-search-api @ git+https://github.com/cbdb-project/fulltext-search-api@85ee2502c6c39024e40e85ec2ed28708cbee1f4b'
 python -m pytest -q compat
 ```
 

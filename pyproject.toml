@@ -1,0 +1,31 @@
+# spec 包：接口规范（api/）＋参考实现 ＋ 评测集（dataset/）＋ 跑分程序（benchmark/），一个版本号。
+# 引擎、compat、mcp 是各自独立的包，见各自目录的 pyproject.toml。规矩见 docs/packaging-and-release.md。
+[project]
+name = "guji-search-spec"
+version = "0.1.0"
+description = "古籍正文全文搜索：接口规范、参考实现、评测集与跑分程序"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = []
+
+[project.optional-dependencies]
+# 跑分程序要用；引擎部署（只要参考实现 guji_search_ref）不装它们
+bench = ["jsonschema>=4.18", "referencing>=0.30"]
+test = ["pytest>=8", "jsonschema>=4.18", "referencing>=0.30"]
+
+[project.scripts]
+guji-bench = "guji_bench.cli:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["guji_search_ref", "guji_search_ref.loaders", "guji_bench"]
+
+[tool.setuptools.package-dir]
+guji_search_ref = "api/reference/guji_search_ref"
+guji_bench = "benchmark/guji_bench"
+
+[tool.pytest.ini_options]
+testpaths = ["api/tests", "benchmark/tests", "dataset/tests"]

@@ -3,6 +3,15 @@
 > 2026-12-11 起草。仿 open-guji-cv 的做法（`doc/版本号规矩.md`：dev 集成、发版切版本、main 只接发版、annotated tag），按本仓「一个仓多个包」的情形改写。
 > 状态：**已定（2026-12-11 Sheldon）**：①三个目录不合并，README 写清 spec 与其他包的范围，由一个 `pyproject.toml` 把 api、benchmark、dataset 装成同一个 spec 包；②tag 由 Ops 放宽中转站规则后经中转站打；③默认分支改 `dev`；④spec 版本重置，从 0.1.0 起。以下正文里与此不符的（合并目录、Actions 自动打 tag、沿用 0.6.0）以本段为准。
 
+## 〇、落地情况（2026-12-11）
+
+- spec 包已成立：仓根 `pyproject.toml`（包名 `guji-search-spec`，用 `package-dir` 把 `api/reference/guji_search_ref` 与 `benchmark/guji_bench` 装进一个包；dataset 随仓检出读取，不进 wheel）。`pip install -e .` 只装参考实现，`.[bench]` 加跑分依赖，`.[test]` 加测试依赖。原 `api/pyproject.toml`、`benchmark/pyproject.toml` 已删。
+- spec 版本重置为 0.1.0（等同重置前的 0.10.0），响应的 `spec` 字段回完整版本 `0.1.0`；兼容声明按 `X.Y`：`guji-search-spec>=0.1,<0.2`。
+- 引擎、compat 的 pyproject 已声明该区间；引擎、compat、mcp 补了 `CHANGELOG.md`（回填）；spec 的 CHANGELOG 仍在 `api/CHANGELOG.md`。
+- `scripts/check_release.py`（版本号、CHANGELOG、区间一致性）、工作流 `release-check.yml`、`release.yml`（推 tag 时核对并建 Release）已加；各包 CI 在 `main`、`dev` 上都跑。
+- tag 经 ai-team 中转站 `process/tag.py` 打（Ops 已放宽到 `<包名>-vX.Y.Z`、提交在 main 或 dev 上）；不再用 Actions 自动打 tag。
+- 以下第一节起是起草时的分析，数字（0.6.0 等）是当时的现状。
+
 ## 一、现状（2026-12-11 main@cd474e0）
 
 - 五个 `pyproject.toml`，版本各记各的：`api` 0.6.0（`guji-search-ref`）、`benchmark` 0.1.1（`guji-bench`）、`engines/manticore` 0.4.1、`compat` 0.1.0、`mcp` 0.1.0。`dataset/` 没有版本（只有语料快照号）。

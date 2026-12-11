@@ -1,0 +1,19 @@
+name: release-check
+# 各包版本号、CHANGELOG、spec 依赖区间的一致性（docs/packaging-and-release.md 第五节）
+on:
+  pull_request:
+    paths: ['**/pyproject.toml', '**/CHANGELOG.md', 'api/reference/guji_search_ref/naive.py', 'engines/manticore/guji_manticore/**', 'compat/guji_cbdb_compat/__init__.py', 'mcp/guji_search_mcp/__init__.py', 'scripts/check_release.py', '.github/workflows/release-check.yml']
+  push:
+    branches: [main, dev]
+    paths: ['**/pyproject.toml', '**/CHANGELOG.md', 'scripts/check_release.py']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_release.py --tags

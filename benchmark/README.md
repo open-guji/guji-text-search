@@ -3,7 +3,7 @@
 对**任意一个实现了 `api/` 的网址**跑 `dataset/` 的套件，出报告。只走 HTTP，不 import 任何引擎代码；判定写死在这里，引擎不能自报通过。
 
 ```bash
-pip install -e api -e benchmark
+pip install -e .
 python -m guji_bench --url http://127.0.0.1:19309 --suites S1,S2,S3,S4,S5,S6,S7,S8 \
     --cold-cmd 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches' \
     --engine-host 'i5-7400 4 核 / 16 GB / NVMe' --out benchmark/reports/manticore-2026-12-06.json

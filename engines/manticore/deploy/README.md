@@ -22,7 +22,7 @@ df -h /opt /root; free -m; nproc; systemctl is-active postgresql search-api 2>/d
 git clone --depth 1 https://github.com/open-guji/guji-text-search && cd guji-text-search
 curl -LO https://repo.manticoresearch.com/repository/manticoresearch_noble/dists/jammy/main/binary-amd64/manticore_29.9.0-26091108-58e88d5ab_amd64.deb
 echo '2d783d6f955cc6aca16f225c10da527e5bbd3e14fd29c439b04953657c43a12d  manticore_29.9.0-26091108-58e88d5ab_amd64.deb' | sha256sum -c
-tar cf - api engines/manticore manticore_29.9.0-*.deb | ssh <搜索机> 'sudo mkdir -p /opt/guji-text-search && sudo tar xf - -C /opt/guji-text-search'
+tar cf - pyproject.toml api benchmark engines/manticore manticore_29.9.0-*.deb | ssh <搜索机> 'sudo mkdir -p /opt/guji-text-search && sudo tar xf - -C /opt/guji-text-search'
 ```
 
 搜索机上：
@@ -30,7 +30,7 @@ tar cf - api engines/manticore manticore_29.9.0-*.deb | ssh <搜索机> 'sudo mk
 ```bash
 cd /opt/guji-text-search
 sudo dpkg-deb -x manticore_29.9.0-*.deb /opt/guji-text-search/manticore      # 只解包，不装系统服务
-sudo python3 -m venv venv && sudo venv/bin/pip install -q -e api -e engines/manticore   # 两个包都没有第三方依赖，不用联网镜像
+sudo python3 -m venv venv && sudo venv/bin/pip install -q -e . -e engines/manticore   # spec 包（仓根）＋引擎，都没有第三方依赖；旧机若曾 -e api，升级时先 pip uninstall -y guji-search-ref 再装，不用联网镜像
 sudo useradd --system --home /var/lib/guji-text-search --shell /usr/sbin/nologin guji-search || true
 sudo mkdir -p /var/lib/guji-text-search && sudo chown guji-search: /var/lib/guji-text-search
 ```
@@ -80,8 +80,8 @@ curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8765/v1/search?q=%E5%AD%B8' 
 ## 4. 在机上复测性能（2 GB 限额下）
 
 ```bash
-cd /tmp && git clone ... 或 tar 推本仓 benchmark/ dataset/ api/ 过去
-sudo /opt/guji-text-search/venv/bin/pip install -q -e /tmp/guji-text-search/benchmark
+cd /tmp && git clone ... 或 tar 推本仓 pyproject.toml benchmark/ dataset/ api/ 过去
+sudo /opt/guji-text-search/venv/bin/pip install -q -e "/tmp/guji-text-search[bench]"
 TOKEN=$(sudo sed -n 's/^GUJI_SEARCH_TOKEN=//p' /etc/guji-text-search.env)
 /opt/guji-text-search/venv/bin/python -m guji_bench --url http://127.0.0.1:8765 --header "X-FT-Token: $TOKEN" \
   --suites S5,S6 --cold-cmd 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches' --engine-host '上海搜索机 2vCPU 3.6GB（服务限 2GB）' \

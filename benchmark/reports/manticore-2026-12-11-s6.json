@@ -1,0 +1,473 @@
+{
+ "benchmark": "0.1.1",
+ "started": "2026-12-11T13:11:20+00:00",
+ "seconds": 120.8,
+ "engine": "manticore-29.9.0+guji-0.4.1",
+ "versions": {
+  "spec": "0.6.0",
+  "engine": "manticore-29.9.0+guji-0.4.1",
+  "corpus": "book-text@c76c233",
+  "normalizer": "charmap@66e5a872",
+  "bookmeta": "book-index@bb42b20502a"
+ },
+ "dataset": {
+  "snapshot": "book-text@c76c233",
+  "normalizer": "charmap@66e5a872"
+ },
+ "corpus_match": true,
+ "machine": {
+  "说明": "这是跑分程序所在机器；引擎在别处时，引擎机器配置须另行填写 engine_host",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "memory_gib": 15.7,
+  "disks": "NAME  ROTA   SIZE MODEL\nzram0    0     0B \nvda      1   256G \nvdb      1   9.8M \nvdc      1 320.4M \nvdd      1  49.9M \nvde      1   772K \nvdf      1   8.6M \nvdg      1   9.8M \nvdh      1   9.8M",
+  "kernel": "6.18.44-fc-v1523",
+  "python": "3.13.18",
+  "cgroup_memory_max": null,
+  "target": "http://127.0.0.1:19309"
+ },
+ "engine_host": "",
+ "level": "未跑全 S1–S5、S8，不评等级",
+ "requests": 418,
+ "schema_failures": [],
+ "suites": {
+  "S6-perf": {
+   "suite": "S6-perf",
+   "budget_ms": {
+    "plain": 4000,
+    "exact": 4000,
+    "near": 4000
+   },
+   "cold_cache_dropped": true,
+   "cold": [
+    {
+     "id": "Q001",
+     "q": "孔子",
+     "mode": "plain",
+     "status": 200,
+     "ms": 91.0,
+     "warm_ms": 65.2,
+     "over_budget": false
+    },
+    {
+     "id": "X04",
+     "q": "道可道非常道",
+     "mode": "plain",
+     "status": 200,
+     "ms": 35.3,
+     "warm_ms": 30.0,
+     "over_budget": false
+    },
+    {
+     "id": "X06",
+     "q": "之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 372.4,
+     "warm_ms": 360.2,
+     "over_budget": false
+    },
+    {
+     "id": "X07",
+     "q": "人",
+     "mode": "plain",
+     "status": 200,
+     "ms": 315.1,
+     "warm_ms": 319.9,
+     "over_budget": false
+    },
+    {
+     "id": "X08",
+     "q": "天",
+     "mode": "plain",
+     "status": 200,
+     "ms": 295.6,
+     "warm_ms": 329.0,
+     "over_budget": false
+    },
+    {
+     "id": "X00",
+     "q": "学而时习之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 46.5,
+     "warm_ms": 32.8,
+     "over_budget": false
+    },
+    {
+     "id": "X01",
+     "q": "學而時習之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 44.5,
+     "warm_ms": 35.0,
+     "over_budget": false
+    },
+    {
+     "id": "X02",
+     "q": "淸明",
+     "mode": "plain",
+     "status": 200,
+     "ms": 44.4,
+     "warm_ms": 38.4,
+     "over_budget": false
+    },
+    {
+     "id": "X03",
+     "q": "清明",
+     "mode": "plain",
+     "status": 200,
+     "ms": 38.0,
+     "warm_ms": 32.1,
+     "over_budget": false
+    },
+    {
+     "id": "X05",
+     "q": "𠮷",
+     "mode": "plain",
+     "status": 200,
+     "ms": 10.2,
+     "warm_ms": 8.1,
+     "over_budget": false
+    },
+    {
+     "id": "X09",
+     "q": "學而時時習之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 5.2,
+     "warm_ms": 3.3,
+     "over_budget": false
+    },
+    {
+     "id": "X10",
+     "q": "學而習之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 25.1,
+     "warm_ms": 22.7,
+     "over_budget": false
+    },
+    {
+     "id": "X11",
+     "q": "學而時學之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 3.8,
+     "warm_ms": 2.5,
+     "over_budget": false
+    },
+    {
+     "id": "X12",
+     "q": "不存在的測試字符串甲乙丙丁",
+     "mode": "plain",
+     "status": 200,
+     "ms": 3.7,
+     "warm_ms": 2.4,
+     "over_budget": false
+    },
+    {
+     "id": "N01",
+     "q": "學而習之",
+     "mode": "near",
+     "status": 200,
+     "ms": 18.6,
+     "warm_ms": 13.8,
+     "over_budget": false
+    },
+    {
+     "id": "N02",
+     "q": "學而時時習之",
+     "mode": "near",
+     "status": 200,
+     "ms": 20.9,
+     "warm_ms": 16.2,
+     "over_budget": false
+    },
+    {
+     "id": "N03",
+     "q": "學而時學之",
+     "mode": "near",
+     "status": 200,
+     "ms": 21.1,
+     "warm_ms": 15.5,
+     "over_budget": false
+    },
+    {
+     "id": "N04",
+     "q": "學而不思罔",
+     "mode": "near",
+     "status": 200,
+     "ms": 19.0,
+     "warm_ms": 16.1,
+     "over_budget": false
+    },
+    {
+     "id": "N05",
+     "q": "學而不思之則罔",
+     "mode": "near",
+     "status": 200,
+     "ms": 16.0,
+     "warm_ms": 12.9,
+     "over_budget": false
+    },
+    {
+     "id": "N06",
+     "q": "學而不思則亡",
+     "mode": "near",
+     "status": 200,
+     "ms": 15.5,
+     "warm_ms": 12.9,
+     "over_budget": false
+    },
+    {
+     "id": "N07",
+     "q": "己所不欲施於人",
+     "mode": "near",
+     "status": 200,
+     "ms": 18.8,
+     "warm_ms": 15.0,
+     "over_budget": false
+    },
+    {
+     "id": "N08",
+     "q": "己所不欲勿施之於人",
+     "mode": "near",
+     "status": 200,
+     "ms": 18.8,
+     "warm_ms": 16.0,
+     "over_budget": false
+    },
+    {
+     "id": "N09",
+     "q": "己所不欲勿加於人",
+     "mode": "near",
+     "status": 200,
+     "ms": 18.9,
+     "warm_ms": 15.6,
+     "over_budget": false
+    },
+    {
+     "id": "N10",
+     "q": "三人行必有我師",
+     "mode": "near",
+     "status": 200,
+     "ms": 13.8,
+     "warm_ms": 12.2,
+     "over_budget": false
+    },
+    {
+     "id": "N11",
+     "q": "三人同行必有我師焉",
+     "mode": "near",
+     "status": 200,
+     "ms": 14.5,
+     "warm_ms": 10.4,
+     "over_budget": false
+    },
+    {
+     "id": "N12",
+     "q": "三人行必有吾師焉",
+     "mode": "near",
+     "status": 200,
+     "ms": 12.3,
+     "warm_ms": 9.0,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB01",
+     "q": "李安仁",
+     "mode": "plain",
+     "status": 200,
+     "ms": 24.4,
+     "warm_ms": 19.7,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB02",
+     "q": "鄭成功",
+     "mode": "plain",
+     "status": 200,
+     "ms": 31.9,
+     "warm_ms": 26.2,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB03",
+     "q": "水利",
+     "mode": "plain",
+     "status": 200,
+     "ms": 66.1,
+     "warm_ms": 48.8,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB04",
+     "q": "江南通志",
+     "mode": "plain",
+     "status": 200,
+     "ms": 36.2,
+     "warm_ms": 28.4,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB05",
+     "q": "乾隆元年",
+     "mode": "plain",
+     "status": 200,
+     "ms": 46.2,
+     "warm_ms": 33.8,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB06",
+     "q": "天下",
+     "mode": "plain",
+     "status": 200,
+     "ms": 148.4,
+     "warm_ms": 129.1,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB07",
+     "q": "舉人",
+     "mode": "plain",
+     "status": 200,
+     "ms": 44.8,
+     "warm_ms": 37.6,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB08",
+     "q": "之",
+     "mode": "plain",
+     "status": 200,
+     "ms": 453.1,
+     "warm_ms": 377.7,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB09",
+     "q": "不",
+     "mode": "plain",
+     "status": 200,
+     "ms": 395.3,
+     "warm_ms": 317.9,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB10",
+     "q": "舉人 知縣",
+     "mode": "plain",
+     "status": 200,
+     "ms": 92.2,
+     "warm_ms": 83.9,
+     "over_budget": false
+    },
+    {
+     "id": "CBDB11",
+     "q": "舉人 -知縣",
+     "mode": "plain",
+     "status": 200,
+     "ms": 52.5,
+     "warm_ms": 44.1,
+     "over_budget": false
+    }
+   ],
+   "warm": {
+    "n": 267,
+    "errors": 0,
+    "p50_ms": 49.4,
+    "p95_ms": 117.1,
+    "max_ms": 380.0,
+    "mean_ms": 54.9
+   },
+   "resources_before": {
+    "process": {
+     "http_rss_mb": 192,
+     "searchd_rss_mb": 322
+    },
+    "host": {
+     "disk_free_mb": 39263,
+     "disk_total_mb": 258019,
+     "mem_total_mb": 16087,
+     "mem_available_mb": 15390,
+     "load_1m": 1.07
+    },
+    "index": {
+     "build_seconds": null,
+     "data_mb": {
+      "store.sqlite": 5519,
+      "rt": 6707,
+      "plain": 0
+     },
+     "passages_indexed": 1851059
+    }
+   },
+   "load": [
+    {
+     "concurrency": 1,
+     "seconds": 30.2,
+     "searches": 261,
+     "per_sec": 8.63,
+     "p50_ms": 49.7,
+     "p95_ms": 427.0,
+     "max_ms": 462.7,
+     "shed": 0,
+     "errors": 0,
+     "error_statuses": []
+    },
+    {
+     "concurrency": 2,
+     "seconds": 30.5,
+     "searches": 281,
+     "per_sec": 9.2,
+     "p50_ms": 93.7,
+     "p95_ms": 720.0,
+     "max_ms": 851.4,
+     "shed": 0,
+     "errors": 0,
+     "error_statuses": []
+    },
+    {
+     "concurrency": 4,
+     "seconds": 30.5,
+     "searches": 284,
+     "per_sec": 9.3,
+     "p50_ms": 240.9,
+     "p95_ms": 1132.3,
+     "max_ms": 1364.0,
+     "shed": 0,
+     "errors": 0,
+     "error_statuses": []
+    }
+   ],
+   "resources_after_load": {
+    "process": {
+     "http_rss_mb": 192,
+     "searchd_rss_mb": 322
+    },
+    "host": {
+     "disk_free_mb": 39261,
+     "disk_total_mb": 258019,
+     "mem_total_mb": 16087,
+     "mem_available_mb": 15386,
+     "load_1m": 1.21
+    },
+    "index": {
+     "build_seconds": null,
+     "data_mb": {
+      "store.sqlite": 5519,
+      "rt": 6707,
+      "plain": 0
+     },
+     "passages_indexed": 1851059
+    }
+   },
+   "ok": true
+  }
+ },
+ "summary": {
+  "S6-perf": "ok"
+ }
+}

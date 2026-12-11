@@ -11,7 +11,7 @@
     suites/S3-near/truth.tsv      query_id  passage_id
     suites/S2-variants/counts.tsv query  book_id  passages   （参考用，判定只看组内是否相同）
     suites/S7-source/hits.tsv     query_id  book_id  passages   （名句在各书的命中段数，含注疏转引＝难负例）
-    suites/S7-source/qrels.tsv    query_id  book_id  grade      （TREC 格式，书级；grade 2＝原典，queries.jsonl 的 work_ids）
+    suites/S7-source/qrels.tsv    query_id  book_id  grade      （TREC 格式，书级；grade 2＝原典作品，queries.jsonl 的 work_ids；grade 1＝同作品注本／别本，version_ids）
 """
 import argparse
 import collections
@@ -171,6 +171,9 @@ def main():
         for w in q['work_ids']:
             assert hits.get(w), f'S7 {q["id"]} {q["q"]}：原典 {w} 里没有命中，换句子或改 work_ids'
             qrels.append((q['id'], w, 2))
+        for w in q.get('version_ids', []):   # 同一作品的注本／其他版本，grade 1，不要求有命中以外的断言
+            assert hits.get(w), f'S7 {q["id"]}：版本 {w} 里没有命中'
+            qrels.append((q['id'], w, 1))
     if s7:
         tsv(SUITES / 'S7-source/hits.tsv', ['query_id', 'book_id', 'passages'], rows)
         tsv(SUITES / 'S7-source/qrels.tsv', ['query_id', 'book_id', 'grade'], qrels)

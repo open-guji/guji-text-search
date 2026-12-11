@@ -1,14 +1,17 @@
-"""书的成书时代与作者年：给 `rank=origin`（找原典排序）用。
+"""书的成书年代：给 `rank=origin`（找原典排序）用。
 
 数据来自 open-guji/book-index：Work 的 `period`（12 值时代轴，成书时代，不用显示用的 `dynasty`，它会取整理本／注者的时代而出错），
-加第一个有生卒年的责任者的年份（Entity `dates`：卒年，否则生年+30，否则活动年）。离线研究见 docs/ranking-origin.md。
+加第一个有生卒年的责任者的年份（Entity `dates`：卒年，否则生年+30，否则活动年）。研究与对比见 docs/ranking-origin.md。
 
-打分（S7 41 句上 MRR@10 0.298 → 0.963）：
-    score = −时代序号 + W_COUNT·ln(1+命中段数) − W_YEAR·作者年/1000
-时代序号不明的按 UNKNOWN_PERIOD 算（不奖不罚太多），作者年不明的不扣。分高者在前，同分按书 id，保证确定。
+打分（S7 76 句，MRR@10 0.406 → 0.848，R@1 0.224 → 0.750）：
+    年代 = 作者年；没有就取时代中值（PERIOD_YEAR）；时代也没有就 UNKNOWN_YEAR
+    score = −年代/YEAR_SCALE + W_COUNT·ln(1+命中段数)
+分高者在前，同分按书 id，保证确定。YEAR_SCALE=200：差 200 年约抵 e^2≈7 倍的命中段数。
+作者年缺失时**不能**当 0（会让没年份的总集、类书排到前面），所以退回时代中值。
 
 用法（生成 data/book_meta.json，只含语料里的书）：
     python -m guji_manticore.bookmeta --data DATA_DIR --book-index /path/to/book-index
+    python -m guji_manticore.bookmeta --ids /path/to/book-text/index/texts --out book_meta.json --book-index /path/to/book-index
 """
 import argparse
 import glob
@@ -20,16 +23,23 @@ from pathlib import Path
 PERIODS = ['pre-qin', 'qin-han', 'three-kingdoms', 'jin', 'nanbeichao', 'sui-tang', 'five-dynasties',
            'song', 'liao-jin-yuan', 'ming', 'qing', 'modern']
 PERIOD_IDX = {p: i for i, p in enumerate(PERIODS)}
-UNKNOWN_PERIOD = 7
+PERIOD_YEAR = [-400, 0, 250, 320, 500, 750, 950, 1100, 1250, 1500, 1750, 1930]   # 与 PERIODS 对应的中值年
+UNKNOWN_YEAR = 1300
+YEAR_SCALE = 200.0
 W_COUNT = 0.5
-W_YEAR = 0.1
 FILE = 'book_meta.json'
 
 
-def origin_score(meta, book_id, count):
-    """meta: {book_id: [时代序号|None, 作者年|None]}"""
+def book_year(meta, book_id):
+    """meta: {book_id: (时代序号|None, 作者年|None)}"""
     p, y = meta.get(book_id, (None, None))
-    return -(UNKNOWN_PERIOD if p is None else p) + W_COUNT * math.log(1 + count) - (W_YEAR * y / 1000 if y is not None else 0.0)
+    if y is not None:
+        return y
+    return PERIOD_YEAR[p] if p is not None else UNKNOWN_YEAR
+
+
+def origin_score(meta, book_id, count):
+    return -book_year(meta, book_id) / YEAR_SCALE + W_COUNT * math.log(1 + count)
 
 
 def load(path):
@@ -82,6 +92,7 @@ def build(book_index, book_ids, source=''):
                     break
     ent = {os.path.basename(f).split('-')[0]: f for f in glob.glob(f'{bi}/Entity/*/*/*/*.json')}
     out = {}
+    dates = {}
     for i, f in files.items():
         d = _json(f) or {}
         p = PERIOD_IDX.get(d.get('period'))
@@ -89,7 +100,9 @@ def build(book_index, book_ids, source=''):
         for a in d.get('authors', []):
             e = a.get('entity_id')
             if e in ent:
-                dt = (_json(ent[e]) or {}).get('dates') or {}
+                if e not in dates:
+                    dates[e] = (_json(ent[e]) or {}).get('dates') or {}
+                dt = dates[e]
                 for k, off in (('death', 0), ('birth', 30), ('floruit', 0)):
                     v = _num(dt.get(k))
                     if v is not None:
@@ -104,16 +117,27 @@ def build(book_index, book_ids, source=''):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument('--data', type=Path, required=True)
+    ap.add_argument('--data', type=Path, help='数据目录：书 id 取自 store.sqlite，输出 DATA/book_meta.json')
+    ap.add_argument('--ids', type=Path, help='不连库时用：书 id 清单（每行一个，或 book-text 的 index/texts 目录），需配 --out')
+    ap.add_argument('--out', type=Path)
     ap.add_argument('--book-index', type=Path, required=True)
     ap.add_argument('--source', default='', help='记 book-index 的 commit，便于追溯')
     a = ap.parse_args(argv)
-    from .store import Store
-    st = Store(a.data / 'store.sqlite')
-    res = build(a.book_index, st.book_no.keys(), a.source)
-    (a.data / FILE).write_text(json.dumps(res, ensure_ascii=False, separators=(',', ':')))
-    n, tot = len(res['books']), len(st.book_no)
-    print(f'{FILE}: {n}/{tot} 部书有时代或作者年')
+    if a.data:
+        from .store import Store
+        ids = list(Store(a.data / 'store.sqlite').book_no.keys())
+        out = a.out or a.data / FILE
+    elif a.ids and a.out:
+        if a.ids.is_dir():
+            ids = [b for f in sorted(a.ids.glob('*.json')) for b in json.loads(f.read_text())]
+        else:
+            ids = [x.strip() for x in a.ids.read_text().split() if x.strip()]
+        out = a.out
+    else:
+        ap.error('要么给 --data，要么同时给 --ids 和 --out')
+    res = build(a.book_index, ids, a.source)
+    out.write_text(json.dumps(res, ensure_ascii=False, separators=(',', ':'), sort_keys=True))
+    print(f'{out.name}: {len(res["books"])}/{len(set(ids))} 部书有时代或作者年')
 
 
 if __name__ == '__main__':

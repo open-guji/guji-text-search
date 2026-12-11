@@ -60,21 +60,31 @@ def evaluate(f):
         rr.append(1 / r if r and r <= 10 else 0); r1 += r == 1; r10 += bool(r and r <= 10)
     n = len(Q); return round(sum(rr) / n, 3), round(r1 / n, 3), round(r10 / n, 3)
 
-def soft(w, wf=0.0):
-    """score = -period序号 + w*ln(1+命中段数) - wf*作者年/1000；w→∞ 即现状，w=0 即纯时代优先"""
+MID = [-400, 0, 250, 320, 500, 750, 950, 1100, 1250, 1500, 1750, 1930]
+def year_est(b):  # 作者年；没有取时代中值；都没有 1300（不能当 0）
+    y = ayear(b)
+    if y is not None: return y
+    d = M(b); p = PI.get(d.get('period')) if d else None
+    return MID[p] if p is not None else 1300
+
+def score_fn(scale=200.0, w=0.5):
+    """score = −年代/scale + w·ln(1+命中段数)；scale→∞ 即现状"""
     def f(h):
-        def s(b):
-            y = ayear(b)
-            return -pidx(b) + w * math.log(1 + h[b]) - (wf * y / 1000 if y is not None else 0)
-        return sorted(h, key=lambda b: (-s(b), b))
+        return sorted(h, key=lambda b: (-(-year_est(b) / scale + w * math.log(1 + h[b])), b))
     return f
 
 if __name__ == '__main__':
     ids = {b for q in hits for b in hits[q]}
     print(f'候选书 {len(ids)}；period 可查 {sum(1 for b in ids if M(b) and M(b).get("period"))}；作者生卒年可查 {sum(ayear(b) is not None for b in ids)}')
-    rows = [('现状（plain：命中段数多者优先）', soft(1e3)), ('纯时代优先，同代按段数', soft(0)),
-            ('软打分 w=0.5', soft(0.5)), ('软打分 w=0.5 + 作者年 wf=0.1', soft(0.5, 0.1))]
-    print('| 方案 | MRR@10 | R@1 | R@10 |\n|---|---|---|---|')
-    for n, f in rows: print(f'| {n} | ' + ' | '.join(map(str, evaluate(f))) + ' |')
-    print('\n软打分 w 灵敏度（wf=0.1）：')
-    for w in (0, 0.1, 0.25, 0.5, 1, 1.5, 2, 3, 5, 1e3): print(w, evaluate(soft(w, 0.1)))
+    old = [q for q in Q if int(q['id'][1:]) < 42]; new = [q for q in Q if int(q['id'][1:]) >= 42]
+    def ev(f, qs):
+        global Q
+        keep, Q = Q, qs
+        try: return evaluate(f)
+        finally: Q = keep
+    print('| 方案 | 旧 41 句（先秦） MRR/R@1/R@10 | 新 35 句（唐以后） | 全部 76 句 |\n|---|---|---|---|')
+    for n, f in [('现状（命中段数多者优先）', score_fn(1e12)), ('推荐：年代/200 + 0.5·ln(1+段数)', score_fn(200, 0.5))]:
+        print(f'| {n} | ' + ' | '.join('/'.join(map(str, ev(f, qs))) for qs in (old, new, Q)) + ' |')
+    print('\n灵敏度（全部 76 句 MRR@10）：')
+    for sc in (50, 100, 200, 400):
+        print(sc, [ev(score_fn(sc, w), Q)[0] for w in (0.1, 0.25, 0.5, 1, 2)], '← w=0.1,0.25,0.5,1,2')

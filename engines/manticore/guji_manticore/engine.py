@@ -26,7 +26,7 @@ from . import __version__, bookmeta, tokens
 from .searchd import SqlError, SqlTimeout, sql
 from .store import Store
 
-SPEC = '0.9.0'
+SPEC = '0.10.0'
 BATCH = 4096
 VERIFIED_CACHE = 128   # 复核结果缓存条数（只存 [(id, book_no)]，按最近使用淘汰；索引换了要重启服务）
 
@@ -418,9 +418,12 @@ class Engine:
         chs = bn and self.store.chapters(bn, ed)
         if not chs:
             raise NotFound('没有这部书或版本')
-        return {'book_id': book, 'edition': ed,
-                'chapters': [{'chapter': c, 'label': lab, 'passages': n} for c, lab, n in chs],
-                'versions': self.versions()}
+        body = {'book_id': book, 'edition': ed}
+        if self.catalog is not None:
+            body['book'] = self.catalog.entry(book)
+        body.update({'chapters': [{'chapter': c, 'label': lab, 'passages': n} for c, lab, n in chs],
+                     'versions': self.versions()})
+        return body
 
     def capabilities(self):
         return {'spec': SPEC, 'engine': self.engine_name, 'modes': ['plain', 'exact', 'near'], 'level': None,

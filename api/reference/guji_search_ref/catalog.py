@@ -64,15 +64,17 @@ class Catalog:
     # ---- 2. 题名、作者命中 ----
     def _field(self, book, req, exc):
         t = self._title.get(book, '')
-        if t and all(x in t for x in req) and not any(x in t for x in exc):
-            return 'title'
         au = self._authors.get(book, ())
-        if au and all(any(x in a for a in au) for x in req) and not any(x in a for x in exc for a in au):
+        if any(x in t or any(x in a for a in au) for x in exc):     # 排除短语在题名、作者里都不许出现
+            return None
+        if t and all(x in t for x in req):
+            return 'title'
+        if au and all(any(x in a for a in au) for x in req):
             return 'author'
         return None
 
     def matches(self, query, allowed=None):
-        """题名或作者含查询全部必含短语（且不含排除短语）的书：[(书id, field, match)]，全部、已排好序。
+        """题名或作者含查询全部必含短语、题名与作者都不含排除短语的书：[(书id, field, match)]，全部、已排好序。
         排序：题名等于查询、题名以查询开头、题名包含、作者包含；同档按书 id。allowed：只在这些书里找。"""
         req = [t.norm for t in query.required if t.norm]
         exc = [t.norm for t in query.excluded if t.norm]

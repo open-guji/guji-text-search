@@ -105,7 +105,7 @@
     },
     "diagnostics": [],
     "versions": {
-      "spec": "0.9.0",
+      "spec": "0.10.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

@@ -10,8 +10,8 @@
 
 ```bash
 pip install -e api -e compat
-GUJI_SEARCH_URL=http://127.0.0.1:19309 GUJI_TITLES=titles.json GUJI_BOOKMETA=book_meta.json \
-  python -m guji_cbdb_compat --port 8792
+GUJI_SEARCH_URL=http://127.0.0.1:19309 python -m guji_cbdb_compat --port 8792
+# 上游引擎有书目（规范 0.8.0）时书名、作者、朝代都从上游来；旧引擎可另给 GUJI_TITLES=titles.json GUJI_BOOKMETA=book_meta.json
 curl 'http://127.0.0.1:8792/v1/search?q=舉人%20-知縣&scope=page&period=明'
 ```
 
@@ -22,8 +22,7 @@ CBDB 网关的 `config.toml`：
 type      = "guji_cbdb_compat.source:GujiSource"
 url       = "http://127.0.0.1:19309"
 token_env = "GUJI_SEARCH_TOKEN"     # 令牌放环境变量，不写进配置
-titles    = "/srv/guji/titles.json"
-bookmeta  = "/srv/guji/book_meta.json"
+# titles、bookmeta 只在上游没有书目时需要
 ```
 
 ## 换算
@@ -33,7 +32,9 @@ bookmeta  = "/srv/guji/book_meta.json"
 | `q`（AND、`"短语"`、`-排除`） | `q`，`mode=plain` | 语法两边相同（spec §3.1）；本仓跳过标点、繁简异体归一，所以结果比 CBDB 宽 |
 | `scope=database` | 本层自答 | 库名、标题、别名含全部必含词 |
 | `scope=page` | `/v1/search?group=none` | 一条 hit 是一段（不是一页） |
-| `scope=book`、`section` | 不答 | 结果里省略，同 CBDB 里不支持某 scope 的远端库；书名检索见计划块 6（暂缓） |
+| `scope=book` | `/v1/search` 响应的 `catalog`（0.8.0） | 题名、作者含查询的书，最多 10 部（满 10 部 `total_relation=gte`）；`meta` 有 author、period、year、field、match、edition |
+| `scope=section` | `/v1/search?target=headings`（0.9.0） | 一条 hit 是一个标题所领的一节：`id` 是本节首段标识，`meta.start_page`／`end_page` 是「章.段序号」，另有 `level`、`path` |
+| 上游不支持 book／section | 省略该组 | 同 CBDB 里不支持某 scope 的远端库；`/v1/databases` 的 `scopes` 按上游实际能力列 |
 | `limit`≤50、`offset`，`offset+limit`≤200 | 游标连翻 | 本层按游标翻到窗口为止 |
 | `sort=relevance／order` | `sort` 省略／`order` | |
 | `period`（朝代名，如 宋、明） | `period`（时代键） | 换算表见 `mapping.DYNASTY`；时代键本身也收 |

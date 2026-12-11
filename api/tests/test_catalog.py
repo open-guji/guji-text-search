@@ -58,3 +58,8 @@ def test_catalog_unit():
     assert c.entry('x') == {'authors': [{'name': '朱熹', 'role': None}]}            # 空值与认不出的时代不出
     found = c.matches(parse_query('朱熹'))
     assert [(b, f) for b, f, _ in found] == [('d59df01bxyz1', 'author'), ('x', 'author')]
+
+
+def test_list_carries_book(index):
+    assert index.handle('/v1/list', {'book': 'd59df01bxyz1'})[1]['book']['title'] == '論語集注'
+    assert 'book' not in NaiveIndex(CORPUS).handle('/v1/list', {'book': 'd59df01bxyz1'})[1]

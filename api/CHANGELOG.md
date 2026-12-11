@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.8.0（2026-12-11）
+书目（`spec.md` §4.8）：`author`、`title` 筛选，响应 `catalog`、`books`，`capabilities.catalog`。参考实现新增 `catalog.py`（`Catalog`），`NaiveIndex(bookinfo=…)`；Schema 新增 `defs.bookinfo`；样例 `search-catalog`、`search-author`，测试用书目 `tests/fixtures/bookinfo.json`。
+
 ## 0.7.0（2026-12-11）
 命名空间与书 id 放宽（`spec.md` §1.1、§2）：标识前缀由语料定（`guji` 语料不变），书 id 为 `[A-Za-z0-9_-]{1,64}`；`capabilities.corpus.namespace`。参考实现 `Ref.ns`、`format_ref(ns=…)`、`NaiveIndex(namespace=…)`，fetch 别的命名空间回 `not_found`；jsonl 装载器命名空间默认取文件名，书 id 不合法时报错；`serve --jsonl`。Schema、样例随之更新。新样例语料 `tests/fixtures/cbdb-demo.jsonl`（CBDB 格式）。
 

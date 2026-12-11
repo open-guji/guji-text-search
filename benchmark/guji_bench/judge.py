@@ -189,7 +189,7 @@ def suite_behavior(client, ds, corpus, schema_failures, progress=print):
     rows = []
     first_ref = None
     st0, caps, _ = client.get('/v1/capabilities')
-    has_filters = bool(st0 == 200 and caps.get('filters'))
+    has_filters = bool(st0 == 200 and 'period' in (caps.get('filters') or []))   # period／year 筛选（0.5.0）
     for c in cases:
         e, p = c['expect'], dict(c['params'])
         if e.get('needs_filters') and not has_filters:

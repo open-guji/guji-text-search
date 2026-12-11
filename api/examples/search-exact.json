@@ -69,9 +69,37 @@
       }
     ],
     "next_cursor": null,
+    "catalog": [],
+    "books": {
+      "d59df01avcw0": {
+        "title": "論語",
+        "authors": [
+          {
+            "name": "孔子弟子",
+            "role": "撰"
+          }
+        ],
+        "edition_label": "維基文庫",
+        "script": "繁体",
+        "period": "pre-qin",
+        "year": -479
+      },
+      "d59df01bxyz1": {
+        "title": "論語集注",
+        "authors": [
+          {
+            "name": "朱熹",
+            "role": "注"
+          }
+        ],
+        "edition_label": "維基文庫",
+        "period": "song",
+        "dynasty": "南宋"
+      }
+    },
     "diagnostics": [],
     "versions": {
-      "spec": "0.7.0",
+      "spec": "0.8.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

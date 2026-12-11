@@ -27,7 +27,7 @@ def strip(body):
 @pytest.fixture(scope='module')
 def naive():
     corpus = {b: {'default': eds['default']} for b, eds in FIXTURE.items()}
-    return NaiveIndex(corpus, snapshot='book-text@fixture')
+    return NaiveIndex(corpus, snapshot='book-text@fixture', bookinfo={b: {} for b in corpus})   # 样例书没有书目，只有空条
 
 
 @pytest.mark.parametrize('q', QUERIES)
@@ -204,7 +204,7 @@ def test_filters_and_order_same_as_reference(service, q, mode, group, params):
     _, eng, _ = service
     meta = json.loads((ROOT / 'api/tests/fixtures/book_meta.json').read_text())
     ref = NaiveIndex({b: {'default': eds['default']} for b, eds in FIXTURE.items()},
-                     snapshot='book-text@fixture', bookmeta=meta)
+                     snapshot='book-text@fixture', bookmeta=meta, bookinfo={b: {} for b in FIXTURE})
     saved = eng.bookmeta
     try:
         eng.bookmeta = {'source': meta['source'], 'books': {k: tuple(v) for k, v in meta['books'].items()}}
@@ -230,3 +230,37 @@ def test_filters_without_bookmeta_unsupported(service):
         assert st == 200 and body['query']['sort'] == 'order'
     finally:
         eng.bookmeta = saved
+
+
+@pytest.mark.parametrize('params', [{'q': '學而', 'author': '朱熹'}, {'q': '學而', 'title': '论语'}, {'q': '論語'},
+                                    {'q': '朱熹', 'group': 'none'}, {'q': '學而 -集注', 'title': '論語'},
+                                    {'q': '學而', 'author': '孔子', 'books': 'd59df01bxyz1'}])
+def test_bookinfo_same_as_reference(service, params):
+    """api 0.8.0：author／title 筛选、catalog、books 在同一份书目下与参考实现相同（sort=order，避开题名加分）。"""
+    import guji_search_ref as g
+    _, eng, _ = service
+    info = json.loads((ROOT / 'api/tests/fixtures/bookinfo.json').read_text())
+    ref = NaiveIndex({b: {'default': eds['default']} for b, eds in FIXTURE.items()},
+                     snapshot='book-text@fixture', bookinfo=info)
+    saved = eng.catalog
+    try:
+        eng.catalog = g.Catalog(info)
+        p = {'sort': 'order', 'limit': 50, 'per_book': 20, **params}
+        a, b = eng.handle('/v1/search', p), ref.handle('/v1/search', p)
+        assert a[0] == b[0] and strip(a[1]) == strip(b[1])
+        # 默认排序：题名含查询的书加分
+        st, body = eng.handle('/v1/search', {'q': '學而', 'title': '論語'})
+        assert st == 200
+    finally:
+        eng.catalog = saved
+
+
+def test_title_bonus():
+    from guji_manticore import bookmeta
+    counts = [('a', 50), ('b', 2)]
+    assert bookmeta.order(None, counts) == counts
+    assert bookmeta.order(None, counts, {'b': 3.0}) == [('b', 2), ('a', 50)]      # ln51≈3.93 < ln3+3≈4.10
+    found = [('x', 'title', 'exact'), ('y', 'title', 'prefix'), ('z', 'author', 'contains')]
+    assert bookmeta.title_bonus(found) == {'x': bookmeta.TITLE_EXACT_BONUS, 'y': bookmeta.TITLE_BONUS}
+    # 搜「論語」：《論語》本身 1 段，《論語正義》62 段，都是题名命中
+    assert bookmeta.order(None, [('zhengyi', 62), ('lunyu', 1)], {'lunyu': 10.0, 'zhengyi': 3.0})[0][0] == 'lunyu'

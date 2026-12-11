@@ -36,7 +36,8 @@ def pair(tmp_path_factory):
     sd = Searchd(tmp / 'data', BIN, port).__enter__()
     eng = Engine(tmp / 'data/store.sqlite', sd.endpoint, budget_s=10, site_url='https://example.org')
     ld = JsonlLoader(SRC, namespace='cbdb-demo')
-    yield eng, NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace)
+    info = {r.id: r.meta for r in (ld.load(u) for u in ld.units())}
+    yield eng, NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace, bookinfo=info)
     sd.__exit__(None, None, None)
 
 
@@ -48,12 +49,17 @@ def test_jsonl_same_as_reference(pair):
     assert st == 200 and body['total'] == {'passages': 2, 'books': 2, 'capped': False}
     assert {h['id'] for h in body['hits']} == {'cbdb-demo:lunyu.default:0001.1', 'cbdb-demo:Gz_A1.default:0001.1'}
     assert all('url' not in h for h in body['hits'])          # 别的语料没有本站阅读页
+    assert body['books']['lunyu']['title'] == '論語' and body['books']['Gz_A1']['period'] == 'qing'
+    st, body = eng.handle('/v1/search', {'q': '論語'})                    # 题名命中
+    assert body['catalog'] == [{'book_id': 'lunyu', 'field': 'title', 'match': 'exact'}]
     for path, p in [('/v1/search', {'q': '學而', 'mode': 'plain'}),
                     ('/v1/search', {'q': '舉人 知縣', 'group': 'none'}),
                     ('/v1/search', {'q': '學而', 'books': 'lunyu,Gz_A1'}),
                     ('/v1/fetch', {'id': 'cbdb-demo:lunyu.default:0001.1@學而時習之[1]', 'context': 1}),
                     ('/v1/fetch', {'id': 'guji:lunyu.default:0001.1'}),
-                    ('/v1/list', {'book': 'Gz_A1'})]:
+                    ('/v1/list', {'book': 'Gz_A1'}),
+                    ('/v1/search', {'q': '子曰', 'author': '孔子', 'sort': 'order'}),
+                    ('/v1/search', {'q': '學而', 'title': '江南', 'group': 'none'})]:
         a, b = eng.handle(path, p), naive.handle(path, p)
         assert a[0] == b[0] and strip(a[1]) == strip(b[1]), (path, p)
     assert eng.handle('/v1/fetch', {'id': 'guji:lunyu.default:0001.1'})[0] == 404

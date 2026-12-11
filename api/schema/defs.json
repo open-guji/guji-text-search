@@ -126,6 +126,55 @@
         "modern"
       ],
       "description": "时代键（成书时代，12 值时代轴，见 reference/guji_search_ref/bookmeta.py）"
+    },
+    "bookinfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "一部书的书目（0.8.0），没有的项不出",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "edition_label": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "quality": {
+          "type": "string"
+        },
+        "period": {
+          "$ref": "#/$defs/period"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "dynasty": {
+          "type": "string"
+        }
+      }
     }
   }
 }

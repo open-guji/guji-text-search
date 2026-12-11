@@ -20,6 +20,7 @@ tests/          样例语料上与参考引擎对拍、benchmark 达 L3（需 MA
 - **plain**：多字查询是 grams 字段上的短语（相邻双字 token 连续出现 ⇔ 归一字流连续子串），单字查 chars 字段；按书 `GROUP BY` 计数，结果精确，不需复核。
 - **多短语**（规范 0.4.0）：每个必含短语一个 `(@grams "…")`／`(@chars "…")` 子式 AND，排除短语前加 `-`。plain 下各子式都是精确的子串条件，AND／NOT 的结果就是精确结果，不复核。
 - **书目筛选与 sort=order**（规范 0.5.0）：`period`／`year_*` 按数据目录里的 `book_meta.json` 算出留下的书号，与 `books` 取交集，作为 `book IN (…)` 条件；`sort=order` 直接按书号（即书 id 顺序）排，不加原典分。没有 `book_meta.json` 时筛选回 `unsupported`。
+- **书目**（规范 0.8.0）：启动时把段库 `bookinfo` 表（default 版本）读进内存，`author`／`title` 在 8,788 条书目上算出书号，同样并入 `book IN (…)`；`catalog`、`books` 也从内存出，不碰 Manticore。默认排序里题名含查询的书加 3 分、题名就是查询的加 10 分（`bookmeta.title_bonus`），作者命中不加分。0.4.2 以前建的段库没有 `bookinfo` 表，书目功能关闭，其余照常；要打开须用 `--book-index` 重建段库。
 - **exact**：plain 召回后逐段在原字流上复核。多短语时召回只用必含短语（排除按原字流比，不能在倒排里先去掉），复核用参考实现的 `match_streams`。
 - **near**：枚举删字与左右切分构造候选（超集），按 id 游标每批 4096 段取候选，逐段用参考实现的 `near_regex` 复核。**先复核、再分页**；超过时间预算（默认 4 秒）或候选超过 40 万段回 `timeout`，不返回不完整结果。
 - 书号按书 id 排序分配，段号按书、章、段序号连续分配；fetch 的上一段、下一段直接取相邻段号。

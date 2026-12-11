@@ -1,9 +1,9 @@
 # 古籍正文全文搜索接口规范
 
-版本 **0.7.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+版本 **0.8.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
 「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
 
-本规范只管**正文全文**。书名、作者、朝代等元数据不在这里：全文接口只返回书 id，调用方要按书筛就先用元数据搜索拿到书 id，再传给 `books`。
+本规范只管**正文全文**。全文接口带上本语料各书的基本书目（题名、作者、版本、时代，§4.8，0.8.0 起），用于筛选与显示出处；更复杂的元数据搜索（覆盖没有全文的书、按书目字段检索）另有接口，不在这里。
 
 语义的唯一准绳是参考实现 [`reference/guji_search_ref`](reference/guji_search_ref/)（纯 Python）。下文与参考实现不一致时，以参考实现为准并改正本文。
 
@@ -110,6 +110,8 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 | `sort` | `default` | `default`：书序由引擎定（见 `capabilities.ranking`）；`order`：书按书 id 升序。书内一律按章号、段序号（0.5.0） |
 | `period` | — | 时代键，逗号分隔（`pre-qin` … `modern`，见 §4.6）；只留成书时代在其中的书（0.5.0） |
 | `year_from`、`year_to` | — | 成书年上下限（含），公元前用负数（0.5.0，见 §4.6） |
+| `author` | — | 作者名包含这串字（归一后比较）的书（0.8.0，见 §4.8） |
+| `title` | — | 题名包含这串字（归一后比较）的书（0.8.0，见 §4.8） |
 
 ### 4.2 `search` 响应要点
 - `query`：回显 `q`、`mode`、归一后的 `normalized`、`truncated`、`near_active`。
@@ -119,6 +121,7 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 - `snippet`：段原文的一小段，命中处包 `<mark>…</mark>`，其余 HTML 已转义。长度由引擎定，应当在 200 字以内。
 - `next_cursor`：还有下一页时给出，否则为 `null`。用游标翻页没有「只能翻前 N 条」的限制。
 - `diagnostics`：降级与提示（如 `near_short_query`、`capped`、`books_unknown`），**不是错误**。
+- `catalog`、`books`：引擎有书目时才出，见 §4.8。
 - `versions`：见 §7。`took_ms`：可选。
 
 **排序**：书的次序和书内段的次序由引擎定，写在 `capabilities.ranking`，但必须**确定**（同一索引、同一查询，结果顺序不变），以便游标稳定。书内段默认按章号、段序号升序。
@@ -134,7 +137,7 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 `GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）。对应 CTS `GetValidReff`、DTS Navigation。
 
 ### 4.5 `capabilities`（[`capabilities`](schema/capabilities.json)）
-声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`filters`（0.5.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、命名空间（0.7.0）、书数、段数）、`versions`。
+声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`filters`（0.5.0）、`catalog`（有书目，0.8.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、命名空间（0.7.0）、书数、段数）、`versions`。
 
 ### 4.6 书目筛选（0.5.0 起）
 `period`、`year_from`、`year_to` 按**书**筛选，与 `books` 是 AND；筛选只去掉书，不改变留下的书里的命中段与计数。判定见参考实现 [`bookmeta.py`](reference/guji_search_ref/bookmeta.py)：
@@ -154,6 +157,13 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 - 受限的响应带 `RateLimit-Limit: <每分钟预算>;w=60`、`RateLimit-Remaining`、`RateLimit-Reset`。
 - `GET /v1/limits`（可选，不计成本）返回限流策略、各类请求的成本和调用者自己的剩余额度；不回显调用者地址。
 - 限流不改变任何响应的内容：通过了的请求，结果与不限流时完全相同。参考实现不限流。
+
+### 4.8 书目（0.8.0 起，可选）
+引擎可以带上本语料每部书的书目：`title`（题名）、`authors`（`[{name, role}]`）、`edition_label`、`script`、`quality`（版本）、`period`（时代键）、`year`（作者年）、`dynasty`（原始朝代名，与时代键不同时才有）。书目由建库时的装载器给出（本库取 book-index 与 book-text 的 `index/texts`），随语料快照走。有书目时 `capabilities.catalog` 为 `true`，`capabilities.filters` 列出 `author`、`title`；没有时收到 `author`、`title` 必须报 `unsupported`。判定见参考实现 [`catalog.py`](reference/guji_search_ref/catalog.py)：
+- **筛选**：`author`（任一作者名包含）、`title`（题名包含），两边都先按 charmap 归一、只留可检索字（与 `plain` 相同），参数里没有可检索字或超过 64 字报 `bad_query`。与 `books`、`period`、`year_*` 都是 AND，只去掉书，不改留下的书的命中与计数。响应 `query` 回显归一后的值。
+- **题名、作者也算命中**：`catalog` 列出题名或作者含查询全部必含短语（且不含排除短语）的书，最多 10 部，受同样的筛选限定。次序：题名等于查询（`match=exact`）、题名以首个短语开头（`prefix`）、题名包含（`contains`）、作者包含（`field=author`）；同档按书 id。`catalog` 不计入 `total`，正文命中与计数不变。
+- **显示出处**：`books` 字典给出本页 `groups`／`hits` 与 `catalog` 里出现的每部书的书目，没有的项不出；一部书只出一次。
+- 引擎可以给题名命中的书在默认排序里加分（写在 `capabilities.ranking`）；`sort=order` 不受影响。
 
 ---
 
@@ -202,6 +212,9 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 ---
 
 ## 变更
+
+### 0.8.0（2026-12-11）
+- 书目（§4.8）：`search` 新增 `author`、`title` 筛选，响应新增 `catalog`（题名、作者命中的书）与 `books`（书目字典）；`capabilities.catalog`。Sheldon 12-11 定：全文带基本书目，复杂元数据搜索另有接口。
 
 ### 0.7.0（2026-12-11）
 - 标识前缀改为语料的命名空间（§2），`guji` 语料的标识一个不变；`capabilities.corpus.namespace`。

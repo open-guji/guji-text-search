@@ -1,0 +1,72 @@
+{
+  "request": {
+    "path": "/v1/search",
+    "params": {
+      "q": "论语"
+    }
+  },
+  "status": 200,
+  "response": {
+    "query": {
+      "q": "论语",
+      "mode": "plain",
+      "normalized": "论语",
+      "truncated": false,
+      "near_active": false
+    },
+    "total": {
+      "passages": 0,
+      "books": 0,
+      "capped": false
+    },
+    "groups": [],
+    "next_cursor": null,
+    "catalog": [
+      {
+        "book_id": "d59df01avcw0",
+        "field": "title",
+        "match": "exact"
+      },
+      {
+        "book_id": "d59df01bxyz1",
+        "field": "title",
+        "match": "prefix"
+      }
+    ],
+    "books": {
+      "d59df01avcw0": {
+        "title": "論語",
+        "authors": [
+          {
+            "name": "孔子弟子",
+            "role": "撰"
+          }
+        ],
+        "edition_label": "維基文庫",
+        "script": "繁体",
+        "period": "pre-qin",
+        "year": -479
+      },
+      "d59df01bxyz1": {
+        "title": "論語集注",
+        "authors": [
+          {
+            "name": "朱熹",
+            "role": "注"
+          }
+        ],
+        "edition_label": "維基文庫",
+        "period": "song",
+        "dynasty": "南宋"
+      }
+    },
+    "diagnostics": [],
+    "versions": {
+      "spec": "0.8.0",
+      "engine": "naive-reference",
+      "corpus": "fixture@1",
+      "normalizer": "charmap@66e5a872",
+      "bookmeta": "book-index@fixture"
+    }
+  }
+}

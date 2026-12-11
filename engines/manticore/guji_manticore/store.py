@@ -1,4 +1,5 @@
 """SQLite 段库：原文、归一字流、书号映射、章表。只读打开给查询用。"""
+import json
 import sqlite3
 import threading
 from pathlib import Path
@@ -33,6 +34,19 @@ class Store:
         self.book_no = dict(self.db.execute('SELECT book, no FROM books'))
         self.book_of = {v: k for k, v in self.book_no.items()}
         self.passages = int(self.meta.get('passages', 0))
+
+    def bookinfo(self, edition='default'):
+        """书目 {书id: meta}（只含有值的项）；0.4.2 以前的段库没有 bookinfo 表，返回 None。"""
+        if not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bookinfo'").fetchone():
+            return None
+        out = {}
+        cols = ('title', 'authors', 'edition_label', 'script', 'quality', 'period', 'year', 'dynasty')
+        for row in self.db.execute(f'SELECT book_no, {", ".join(cols)} FROM bookinfo WHERE edition = ?', (edition,)):
+            m = {k: v for k, v in zip(cols, row[1:]) if v is not None}
+            if 'authors' in m:
+                m['authors'] = json.loads(m['authors'])
+            out[self.book_of[row[0]]] = m
+        return out
 
     @property
     def db(self):

@@ -24,6 +24,8 @@ from guji_search_ref.bookmeta import PERIOD_IDX, PERIOD_YEAR, PERIODS  # noqa: F
 UNKNOWN_YEAR = 1300
 EARLY_WINDOW = 50      # 年：与最早者相差不超过这个数的书都算「最早一批」
 EARLY_BONUS = 3.0      # 加在 ln(1+命中段数) 上；3 约等于抵 20 倍的命中段数
+TITLE_BONUS = 3.0      # 题名含查询的书加分，与原典加分同量
+TITLE_EXACT_BONUS = 10.0  # 题名就是查询（搜「論語」时《論語》本身）：相当于命中段数乘 2 万倍，实际上总排最前
 FILE = 'book_meta.json'
 
 
@@ -35,16 +37,26 @@ def book_year(meta, book_id):
     return PERIOD_YEAR[p] if p is not None else UNKNOWN_YEAR
 
 
-def order(meta, counts):
-    """counts: [(book_id, 命中段数)] → 同样的元素，按「原典加分」后的得分降序，同分按书 id。"""
+def order(meta, counts, titled=None):
+    """counts: [(book_id, 命中段数)] → 同样的元素，按得分降序，同分按书 id。
+    得分 = ln(1+命中段数) + 原典加分（meta 为 None 时不加）+ 题名加分（titled：{书id: 加分}，见 title_bonus）。"""
+    titled = titled or {}
     if not counts:
         return []
-    years = {b: book_year(meta, b) for b, _ in counts}
-    first = min(years.values())
+    if meta is not None:
+        years = {b: book_year(meta, b) for b, _ in counts}
+        first = min(years.values())
     def key(x):
         b, n = x
-        return (-(math.log(1 + n) + (EARLY_BONUS if years[b] <= first + EARLY_WINDOW else 0.0)), b)
+        early = meta is not None and years[b] <= first + EARLY_WINDOW
+        return (-(math.log(1 + n) + (EARLY_BONUS if early else 0.0) + titled.get(b, 0.0)), b)
     return sorted(counts, key=key)
+
+
+
+def title_bonus(found):
+    """catalog 的匹配结果 [(书id, field, match)] → {书id: 题名加分}（规范 0.8.0，作者命中不加分）。"""
+    return {b: TITLE_EXACT_BONUS if m == 'exact' else TITLE_BONUS for b, f, m in found if f == 'title'}
 
 
 def load(path):

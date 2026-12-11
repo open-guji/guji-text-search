@@ -62,6 +62,14 @@
         },
         "year_to": {
           "type": "integer"
+        },
+        "author": {
+          "type": "string",
+          "description": "给了 author 时回显（归一后）"
+        },
+        "title": {
+          "type": "string",
+          "description": "给了 title 时回显（归一后）"
         }
       }
     },
@@ -120,6 +128,48 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/hit"
+      }
+    },
+    "catalog": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "题名或作者含查询的书（0.8.0；引擎有书目时才出），按题名等于、开头、包含、作者包含排序",
+      "items": {
+        "type": "object",
+        "required": [
+          "book_id",
+          "field",
+          "match"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "book_id": {
+            "$ref": "defs.json#/$defs/book_id"
+          },
+          "field": {
+            "enum": [
+              "title",
+              "author"
+            ]
+          },
+          "match": {
+            "enum": [
+              "exact",
+              "prefix",
+              "contains"
+            ]
+          }
+        }
+      }
+    },
+    "books": {
+      "type": "object",
+      "description": "本页命中与 catalog 里各书的书目（0.8.0；引擎有书目时才出）",
+      "propertyNames": {
+        "$ref": "defs.json#/$defs/book_id"
+      },
+      "additionalProperties": {
+        "$ref": "defs.json#/$defs/bookinfo"
       }
     },
     "next_cursor": {

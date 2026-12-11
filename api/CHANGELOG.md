@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.5.0（2026-12-11）
+`sort=order`、书目筛选 `period`／`year_from`／`year_to`（参考实现 `bookmeta.py`，`NaiveIndex(bookmeta=…)`，没有元数据时回 `unsupported`）。Schema 与样例 `examples/search-filter.json`。
+
 ## 0.4.0（2026-12-11）
 查询语法：多短语 AND、引号短语、`-` 排除（与 CBDB 全文搜索 API 的 `q` 相同）。参考实现新增 `Term`、`split_terms`、`match_streams`；`Query.terms`。含空白的查询语义改变，见 `spec.md` §3.1。新样例 `examples/search-terms.json`。
 

@@ -16,3 +16,8 @@
 {"id": "B16", "name": "超过 8 个短语报 bad_query（0.4.0）", "path": "/v1/search", "params": {"q": "一 二 三 四 五 六 七 八 九"}, "expect": {"status": 400, "error": "bad_query"}}
 {"id": "B17", "name": "near 多短语报 bad_query（0.4.0）", "path": "/v1/search", "params": {"q": "學而 時習之", "mode": "near"}, "expect": {"status": 400, "error": "bad_query"}}
 {"id": "B18", "name": "引号短语与不加引号相同（0.4.0）", "path": "/v1/search", "params": {"q": "\"學而時習之\""}, "expect": {"status": 200, "same_total_as": {"q": "學而時習之", "mode": "plain"}}}
+{"id": "B19", "name": "sort=order 书按书 id 递增，书与计数同默认（0.5.0）", "path": "/v1/search", "params": {"q": "學而時習之", "sort": "order"}, "expect": {"status": 200, "sort_order": true}}
+{"id": "B20", "name": "未知 period 报 bad_query（0.5.0）", "path": "/v1/search", "params": {"q": "學而", "period": "tang"}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B21", "name": "year_from 大于 year_to 报 bad_query（0.5.0）", "path": "/v1/search", "params": {"q": "學而", "year_from": 1500, "year_to": 1000}, "expect": {"status": 400, "error": "bad_query"}}
+{"id": "B22", "name": "period 筛选只去书、不改书内计数（0.5.0，无元数据的引擎应回 unsupported）", "path": "/v1/search", "params": {"q": "學而", "period": "pre-qin,qin-han"}, "expect": {"status": 200, "needs_filters": true, "filtered_subset": true}}
+{"id": "B23", "name": "year 筛选只去书、不改书内计数（0.5.0，无元数据的引擎应回 unsupported）", "path": "/v1/search", "params": {"q": "學而", "year_to": 1000}, "expect": {"status": 200, "needs_filters": true, "filtered_subset": true}}

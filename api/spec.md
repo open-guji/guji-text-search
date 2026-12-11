@@ -1,6 +1,6 @@
 # 古籍正文全文搜索接口规范
 
-版本 **0.4.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+版本 **0.5.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
 「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
 
 本规范只管**正文全文**。书名、作者、朝代等元数据不在这里：全文接口只返回书 id，调用方要按书筛就先用元数据搜索拿到书 id，再传给 `books`。
@@ -106,6 +106,9 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 | `limit` | 10 | 1–50。分组时是每页书数，平铺时是每页段数 |
 | `per_book` | 3 | 1–20，分组时每书最多带几段 |
 | `cursor` | — | 上一页响应的 `next_cursor`，原样传回；不透明，不得解析 |
+| `sort` | `default` | `default`：书序由引擎定（见 `capabilities.ranking`）；`order`：书按书 id 升序。书内一律按章号、段序号（0.5.0） |
+| `period` | — | 时代键，逗号分隔（`pre-qin` … `modern`，见 §4.6）；只留成书时代在其中的书（0.5.0） |
+| `year_from`、`year_to` | — | 成书年上下限（含），公元前用负数（0.5.0，见 §4.6） |
 
 ### 4.2 `search` 响应要点
 - `query`：回显 `q`、`mode`、归一后的 `normalized`、`truncated`、`near_active`。
@@ -130,7 +133,17 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 `GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）。对应 CTS `GetValidReff`、DTS Navigation。
 
 ### 4.5 `capabilities`（[`capabilities`](schema/capabilities.json)）
-声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、书数、段数）、`versions`。
+声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`filters`（0.5.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、书数、段数）、`versions`。
+
+### 4.6 书目筛选（0.5.0 起）
+`period`、`year_from`、`year_to` 按**书**筛选，与 `books` 是 AND；筛选只去掉书，不改变留下的书里的命中段与计数。判定见参考实现 [`bookmeta.py`](reference/guji_search_ref/bookmeta.py)：
+- 书目元数据不在语料快照里，来自 [open-guji/book-index](https://github.com/open-guji/book-index)：每部书一个时代序号（Work 的 `period`，12 值时代轴，指成书时代）和一个作者年（第一个有生卒年的责任者：卒年，否则生年＋30，否则活动年）。元数据的版本回显在 `versions.bookmeta`。
+- `period`：时代序号在所给时代里的书留下；没有时代的书不留。
+- `year_from`／`year_to`：成书年 = 作者年；没有作者年取时代中值（`PERIOD_YEAR`）；两者都没有的书不留。
+- 取值不合法（未知时代键、非整数、超出 −3000–2100、`year_from` > `year_to`）报 `bad_query`。
+- 筛选是可选能力：引擎在 `capabilities.filters` 里列出支持的参数；不支持时收到这些参数必须报 `unsupported`，不得忽略。
+
+参数名与 [CBDB 全文搜索 API](https://github.com/cbdb-project/fulltext-search-api) 相同（它的 `period` 是朝代名，兼容层负责换算）。
 
 ---
 
@@ -176,6 +189,10 @@ guji:<书id>.<版本>:<章>.<段序号>@<引文>[<第几次>]   段内一处命�
 ---
 
 ## 变更
+
+### 0.5.0（2026-12-11）
+- `search` 新增 `sort`（`default`／`order`）与书目筛选 `period`、`year_from`、`year_to`（§4.6），响应 `query` 回显；`versions.bookmeta`；`capabilities.sorts`、`capabilities.filters`。
+- S5 新增 B19–B23。
 
 ### 0.4.0（2026-12-11）
 - `q` 支持多短语：空白分隔为 AND，`"…"`／`“…”` 为一个短语，段首 `-` 排除（§3.1）。单短语查询语义不变；含空白的查询从「一个短语」变为「多个短语 AND」。

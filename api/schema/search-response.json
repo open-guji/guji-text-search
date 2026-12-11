@@ -43,6 +43,25 @@
         },
         "edition": {
           "$ref": "defs.json#/$defs/edition"
+        },
+        "sort": {
+          "enum": [
+            "order"
+          ],
+          "description": "sort 不是 default 时回显"
+        },
+        "period": {
+          "type": "array",
+          "items": {
+            "$ref": "defs.json#/$defs/period"
+          },
+          "description": "给了 period 时回显（去重排序）"
+        },
+        "year_from": {
+          "type": "integer"
+        },
+        "year_to": {
+          "type": "integer"
         }
       }
     },

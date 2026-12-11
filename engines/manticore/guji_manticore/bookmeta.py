@@ -22,10 +22,7 @@ import math
 import os
 from pathlib import Path
 
-PERIODS = ['pre-qin', 'qin-han', 'three-kingdoms', 'jin', 'nanbeichao', 'sui-tang', 'five-dynasties',
-           'song', 'liao-jin-yuan', 'ming', 'qing', 'modern']
-PERIOD_IDX = {p: i for i, p in enumerate(PERIODS)}
-PERIOD_YEAR = [-400, 0, 250, 320, 500, 750, 950, 1100, 1250, 1500, 1750, 1930]   # 与 PERIODS 对应的中值年
+from guji_search_ref.bookmeta import PERIOD_IDX, PERIOD_YEAR, PERIODS  # noqa: F401  时代轴与中值年以 api 参考实现为准
 UNKNOWN_YEAR = 1300
 EARLY_WINDOW = 50      # 年：与最早者相差不超过这个数的书都算「最早一批」
 EARLY_BONUS = 3.0      # 加在 ln(1+命中段数) 上；3 约等于抵 20 倍的命中段数

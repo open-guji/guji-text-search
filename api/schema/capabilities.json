@@ -92,6 +92,26 @@
     },
     "versions": {
       "$ref": "defs.json#/$defs/versions"
+    },
+    "sorts": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "default",
+          "order"
+        ]
+      }
+    },
+    "filters": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "period",
+          "year_from",
+          "year_to"
+        ]
+      },
+      "description": "支持的书目筛选；没有书目元数据时为空"
     }
   }
 }

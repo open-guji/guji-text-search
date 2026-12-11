@@ -17,6 +17,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from urllib.parse import quote
 
 import guji_search_ref as g
+from guji_search_ref import bookmeta as bm
 from guji_search_ref.match import BadQuery
 from guji_search_ref.naive import MAX_BOOKS, NotFound, _cursor_decode, _cursor_encode, _int, snippet
 
@@ -24,7 +25,7 @@ from . import __version__, bookmeta, tokens
 from .searchd import SqlError, SqlTimeout, sql
 from .store import Store
 
-SPEC = '0.4.0'
+SPEC = '0.5.0'
 BATCH = 4096
 VERIFIED_CACHE = 128   # 复核结果缓存条数（只存 [(id, book_no)]，按最近使用淘汰；索引换了要重启服务）
 
@@ -58,8 +59,11 @@ class Engine:
 
     # ---------- 公用 ----------
     def versions(self):
-        return {'spec': SPEC, 'engine': self.engine_name, 'corpus': self.store.meta['snapshot'],
-                'normalizer': self.store.meta['normalizer']}
+        v = {'spec': SPEC, 'engine': self.engine_name, 'corpus': self.store.meta['snapshot'],
+             'normalizer': self.store.meta['normalizer']}
+        if self.bookmeta is not None:
+            v['bookmeta'] = self.bookmeta['source'] or 'book-index'
+        return v
 
     def health(self):
         """自检：searchd 能不能答、索引文档数是否与段库一致。给 /v1/health 用，任何异常都只记在结果里、不抛。"""
@@ -184,6 +188,12 @@ class Engine:
         limit = _int(params, 'limit', 10, 1, 50)
         per_book = _int(params, 'per_book', 3, 1, 20)
         offset = _cursor_decode(params['cursor']) if params.get('cursor') else 0
+        sort = params.get('sort') or 'default'
+        if sort not in ('default', 'order'):
+            raise BadQuery('sort 必须是 default 或 order')
+        filters = bm.parse_filters(params, _bad)
+        if filters and self.bookmeta is None:
+            return self._err('unsupported', '本引擎没有书目元数据，不能按 period／year 筛选')
         books = params.get('books')
         if isinstance(books, str):
             books = [b for b in books.split(',') if b]
@@ -196,6 +206,10 @@ class Engine:
             unknown = len(set(books)) - len(book_filter)
             if unknown:
                 diagnostics.append({'code': 'books_unknown', 'message': f'{unknown} 个书 id 不在语料里'})
+        if filters:
+            meta = self.bookmeta['books']
+            allowed = {no for b, no in self.store.book_no.items() if bm.book_passes(meta.get(b), filters)}
+            book_filter = allowed if book_filter is None else book_filter & allowed
         if mode == 'near' and not query.near_active:
             diagnostics.append({'code': 'near_short_query', 'message': '查询不足 4 字，near 等同 plain'})
 
@@ -211,7 +225,9 @@ class Engine:
                 agg[b] = agg.get(b, 0) + 1
             counts = sorted(agg.items(), key=lambda x: (-x[1], x[0]))
 
-        if self.bookmeta is not None:   # 原典加分：最早一批书的得分加成，见 bookmeta.py
+        if sort == 'order':             # 书按书 id（书号按书 id 顺序分配）
+            counts = sorted(counts)
+        elif self.bookmeta is not None:   # 原典加分：最早一批书的得分加成，见 bookmeta.py
             of, no = self.store.book_of, self.store.book_no
             counts = [(no[b], n) for b, n in bookmeta.order(self.bookmeta['books'], [(of[b], n) for b, n in counts])]
 
@@ -220,6 +236,9 @@ class Engine:
                 'total': {'passages': sum(n for _, n in counts), 'books': len(counts), 'capped': False}}
         if books is not None:
             body['query']['books'] = len(books)
+        if sort != 'default':
+            body['query']['sort'] = sort
+        body['query'].update(bm.echo(filters))
 
         def ids_for(book_no, start, k):
             if verified is not None:
@@ -339,7 +358,9 @@ class Engine:
     def capabilities(self):
         return {'spec': SPEC, 'engine': self.engine_name, 'modes': ['plain', 'exact', 'near'], 'level': None,
                 'ranking': ('书按「原典加分」后的得分降序（命中段数多者在前；成书年代最早的一批书额外加分，视为原典）、同分按书 id；'
-                            if self.bookmeta else '书按命中段数降序、同数按书 id；') + '书内按章号、段序号',
+                            if self.bookmeta else '书按命中段数降序、同数按书 id；') + '书内按章号、段序号；sort=order 时书按书 id',
+                'sorts': ['default', 'order'],
+                'filters': ['period', 'year_from', 'year_to'] if self.bookmeta is not None else [],
                 'limits': {'max_q': g.MAX_Q, 'max_limit': 50, 'max_books': MAX_BOOKS, 'cap': None,
                            'timeout_ms': int(self.budget_s * 1000)},
                 'corpus': {'snapshot': self.store.meta['snapshot'], 'books': self.nbooks,
@@ -371,6 +392,10 @@ class Engine:
             return 504, {'error': {'code': 'timeout', 'message': str(e)}}
         except Unavailable as e:
             return 503, {'error': {'code': 'unavailable', 'message': str(e)}}
+
+
+def _bad(msg):
+    raise BadQuery(msg)
 
 
 class _ApiError(Exception):

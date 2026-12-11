@@ -5,7 +5,7 @@
   },
   "status": 200,
   "response": {
-    "spec": "0.4.0",
+    "spec": "0.5.0",
     "engine": "naive-reference",
     "modes": [
       "plain",
@@ -13,7 +13,16 @@
       "near"
     ],
     "level": null,
-    "ranking": "书按命中段数降序、同数按书 id；书内按章号、段序号",
+    "ranking": "书按命中段数降序、同数按书 id；书内按章号、段序号；sort=order 时书按书 id",
+    "sorts": [
+      "default",
+      "order"
+    ],
+    "filters": [
+      "period",
+      "year_from",
+      "year_to"
+    ],
     "limits": {
       "max_q": 64,
       "max_limit": 50,
@@ -27,10 +36,11 @@
       "passages": 9
     },
     "versions": {
-      "spec": "0.4.0",
+      "spec": "0.5.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
-      "normalizer": "charmap@66e5a872"
+      "normalizer": "charmap@66e5a872",
+      "bookmeta": "book-index@fixture"
     }
   }
 }

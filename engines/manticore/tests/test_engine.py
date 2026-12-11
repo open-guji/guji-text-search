@@ -11,7 +11,10 @@ from conftest import FIXTURE, ROOT
 sys.path.insert(0, str(ROOT / 'api/reference'))
 from guji_search_ref.naive import NaiveIndex  # noqa: E402
 
-QUERIES = ['學而時習之', '学而时习之', '學而習之', '學而時學之', '不亦', '之', '學', '三人行必有我師', 'xyz', '温故而知新']
+QUERIES = ['學而時習之', '学而时习之', '學而習之', '學而時學之', '不亦', '之', '學', '三人行必有我師', 'xyz', '温故而知新',
+           # api 0.4.0 多短语：AND、排除、引号；near 下多短语两边都应报 bad_query
+           '學而 時習之', '學而 -子曰', '学而 -時習', '"學 而" 之', '子曰 -學而 -有朋', '學而 -学而',
+           '爲政 以德', '學 -之', '之 不亦 -學', '学而 -學而']
 
 
 def strip(body):

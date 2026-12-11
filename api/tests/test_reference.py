@@ -131,3 +131,67 @@ def test_han_ranges():
     for c in ['', '쨥', 'Ａ', '', 'ﬀ', '。']:
         assert not HAN.match(c), hex(ord(c))
     assert g.orig_text('并州汾水溢。曰') == '并州汾水溢曰'
+
+
+# ---- 0.4.0 查询语法：多短语 AND、"短语"、-排除 ----
+@pytest.mark.parametrize('q,terms', [
+    ('學而時習之', [(False, '学而时习之')]),
+    ('學而 時習之', [(False, '学而'), (False, '时习之')]),
+    ('舉人 -知縣', [(False, '举人'), (True, '知县')]),
+    ('-知縣 舉人', [(False, '举人'), (True, '知县')]),          # 必含在前
+    ('"學 而 時"', [(False, '学而时')]),                        # 引号里的空白忽略
+    ('“学而 时习”　孔子', [(False, '学而时习'), (False, '孔子')]),  # 全角引号、全角空格
+    ('+孔子 +孟子', [(False, '孔子'), (False, '孟子')]),
+    ('孔子 孔子 孔子', [(False, '孔子')]),                      # 去重
+    ('，。 孔子 -', [(False, '孔子')]),                          # 无可检索字的片段忽略
+    ('學-而', [(False, '学而')]),                               # 词中的 - 只是标点
+])
+def test_terms(q, terms):
+    got = g.parse_query(q)
+    assert [(t.exclude, t.norm) for t in got.terms] == terms
+    assert got.norm == ' '.join(('-' if e else '') + n for e, n in terms)
+
+
+@pytest.mark.parametrize('q,mode', [
+    ('-孔子', 'plain'),                       # 只有排除
+    ('一 二 三 四 五 六 七 八 九', 'plain'),   # 超过 MAX_TERMS
+    ('學而 時習之', 'near'),                   # near 只收一个短语
+    ('學而時習之 -子曰', 'near'),
+])
+def test_terms_rejected(q, mode):
+    with pytest.raises(g.BadQuery):
+        g.parse_query(q, mode)
+
+
+@pytest.mark.parametrize('raw,q,mode,hit', [
+    ('子曰學而時習之', '學而 時習之', 'plain', True),
+    ('學而，不亦說乎。時習之', '學而 時習之', 'plain', True),   # AND 不要求相邻
+    ('學而，不亦說乎', '學而 時習之', 'plain', False),
+    ('子曰學而時習之', '子曰 -學而', 'plain', False),
+    ('子曰有朋', '子曰 -學而', 'plain', True),
+    ('子曰学而', '子曰 -學而', 'plain', False),                 # 排除也走归一
+    ('子曰学而', '子曰 -學而', 'exact', True),                  # exact 下排除只认原字形
+    ('子曰學而', '子曰 -學而', 'exact', False),
+    ('爲政以德', '爲政 以德', 'exact', True),
+    ('為政以德', '爲政 以德', 'exact', False),
+])
+def test_terms_match(raw, q, mode, hit):
+    assert g.matches_passage(raw, g.parse_query(q, mode)) is hit
+
+
+def test_terms_spans_and_single_unchanged():
+    raw = '學而時習之，學而'
+    assert g.find_spans(raw, g.parse_query('學而 習之')) == [(0, 2), (3, 5), (6, 8)]
+    assert g.find_spans(raw, g.parse_query('學而 -子曰')) == [(0, 2), (6, 8)]   # 排除的不出位置
+    one, quoted = g.parse_query('學而'), g.parse_query('"學而"')
+    assert one == g.parse_query('學而') and one.norm == quoted.norm and one.single
+
+
+def test_terms_containment():
+    """多短语时仍有 exact ⊆ plain；AND 的命中 ⊆ 每个短语单查的命中；加排除只会变少。"""
+    texts = ['子曰學而時習之', '子曰学而时习之', '學而時習之', '子曰有朋', '子曰', '学而']
+    for t in texts:
+        both = g.matches_passage(t, g.parse_query('子曰 學而'))
+        assert not both or (g.matches_passage(t, g.parse_query('子曰')) and g.matches_passage(t, g.parse_query('學而')))
+        assert not g.matches_passage(t, g.parse_query('子曰 學而', 'exact')) or both
+        assert not g.matches_passage(t, g.parse_query('子曰 -學而')) or g.matches_passage(t, g.parse_query('子曰'))

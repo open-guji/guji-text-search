@@ -31,6 +31,20 @@ def expression(q):
     return '@grams "' + grams(q) + '"'
 
 
+def query_expression(query, with_excluded=True):
+    """多短语查询（api 0.4.0）：各必含短语 AND，排除短语前加 -。单短语时与 expression 完全相同。
+
+    plain 下各短语都是归一字流上的精确子串条件，所以 AND／NOT 的结果就是精确结果，不用复核。
+    exact 召回时 with_excluded=False：排除按原字流比，归一字流上含排除短语的段仍可能命中，不能在倒排里先去掉。
+    """
+    if query.single:
+        return expression(query.terms[0].norm)
+    parts = ['(' + expression(t.norm) + ')' for t in query.required]
+    if with_excluded:
+        parts += ['-(' + expression(t.norm) + ')' for t in query.excluded]
+    return ' '.join(parts)
+
+
 def near_expression(q):
     """差一字的候选式：是 near_regex 语义的超集，必须再用正则复核。
 

@@ -1,4 +1,4 @@
-"""python -m guji_bench --url http://127.0.0.1:19309 [--dataset ../dataset] [--suites S1,S2,S3,S4,S5,S6,S7] [--out reports/x.json]"""
+"""python -m guji_bench --url http://127.0.0.1:19309 [--dataset ../dataset] [--suites S1,S2,S3,S4,S5,S6,S7,S8] [--out reports/x.json]"""
 import argparse
 import datetime as dt
 import json
@@ -52,11 +52,13 @@ class CheckedClient(Client):
 
 
 def level(res):
+    """规范 §5：S8（多短语）的 plain 查询算进 L0，exact 查询算进 L1。"""
     ok = lambda s: s in res and res[s]['ok']
+    s8 = lambda m: 'S8-terms' in res and res['S8-terms'].get('ok_by_mode', {}).get(m, True)
     lv = None
-    if ok('S1-plain') and ok('S2-variants'):
+    if ok('S1-plain') and ok('S2-variants') and s8('plain'):
         lv = 'L0'
-        if ok('S4-exact'):
+        if ok('S4-exact') and s8('exact'):
             lv = 'L1'
             if ok('S3-near'):
                 lv = 'L2'
@@ -69,7 +71,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--url', required=True)
     ap.add_argument('--dataset', type=Path, default=ROOT / 'dataset')
-    ap.add_argument('--suites', default='S1,S2,S3,S4,S5')
+    ap.add_argument('--suites', default='S1,S2,S3,S4,S5,S8')
     ap.add_argument('--cold-cmd', help='S6 每条冷查询前执行的清缓存命令，如 "sync; echo 3 | sudo tee /proc/sys/vm/drop_caches"')
     ap.add_argument('--engine-host', default='', help='引擎所在机器的配置（人写），引擎不在本机时必填')
     ap.add_argument('--out', type=Path)
@@ -96,6 +98,8 @@ def main(argv=None):
         log('S3 …'); res['S3-near'] = suite_near(client, a.dataset, log)
     if 'S4' in want:
         log('S4 …'); res['S4-exact'] = suite_counts(client, a.dataset, 'S4-exact', 'exact', log)
+    if 'S8' in want:
+        log('S8 …'); res['S8-terms'] = suite_counts(client, a.dataset, 'S8-terms', 'plain', log)
     if 'S5' in want:
         log('S5 …'); res['S5-behavior'] = suite_behavior(client, a.dataset, corpus, client.schema_failures, log)
     if 'S7' in want:
@@ -111,7 +115,7 @@ def main(argv=None):
         'corpus_match': (caps.get('versions') or {}).get('corpus') == corpus['snapshot']
                         and (caps.get('versions') or {}).get('normalizer') == corpus['normalizer'],
         'machine': collect(a.url), 'engine_host': a.engine_host,
-        'level': level(res) if {'S1', 'S2', 'S3', 'S4', 'S5'} <= want else '未跑全 S1–S5，不评等级',
+        'level': level(res) if {'S1', 'S2', 'S3', 'S4', 'S5', 'S8'} <= want else '未跑全 S1–S5、S8，不评等级',
         'requests': client.calls, 'schema_failures': client.schema_failures, 'suites': res,
     }
     summary = {k: (f'{v["passed"]}/{v["scored"]}' if 'scored' in v else ('ok' if v['ok'] else '未达标'))

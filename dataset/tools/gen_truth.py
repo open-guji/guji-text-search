@@ -9,6 +9,7 @@
     suites/S1-plain/truth.tsv     query_id  book_id  passages
     suites/S4-exact/truth.tsv     同上
     suites/S3-near/truth.tsv      query_id  passage_id
+    suites/S8-terms/truth.tsv     query_id  book_id  passages   （多短语 AND／排除，api 0.4.0；plain 与 exact 都有）
     suites/S2-variants/counts.tsv query  book_id  passages   （参考用，判定只看组内是否相同）
     suites/S7-source/hits.tsv     query_id  book_id  passages   （名句在各书的命中段数，含注疏转引＝难负例）
     suites/S7-source/qrels.tsv    query_id  book_id  grade      （TREC 格式，书级；grade 2＝原典作品，queries.jsonl 的 work_ids；grade 1＝同作品注本／别本，version_ids）
@@ -49,13 +50,14 @@ def book_dirs(root):
     return out
 
 
-_PLAIN = _EXACT = _NEAR = None
+_PLAIN = _EXACT = _NEAR = _TERMS = None
 
 
-def _init(plain, exact, near):
-    global _PLAIN, _EXACT, _NEAR
+def _init(plain, exact, near, terms=()):
+    global _PLAIN, _EXACT, _NEAR, _TERMS
     _PLAIN, _EXACT = plain, exact
     _NEAR = [(k, g.near_regex(k)) for k in near]
+    _TERMS = list(terms)   # [(query_id, Query)]：多短语，用参考实现的 match_streams 判定
 
 
 def scan_book(arg):
@@ -63,6 +65,7 @@ def scan_book(arg):
     plain = collections.Counter()
     exact = collections.Counter()
     near = []
+    terms = collections.Counter()
     n_pass = n_chars = n_ch = n_bytes = 0
     for f in sorted(Path(d).glob('*.md')):
         data = f.read_bytes()
@@ -83,7 +86,10 @@ def scan_book(arg):
             for k, rx in _NEAR:
                 if rx.search(ns):
                     near.append((k, g.format_ref(book, 'default', f.stem, seq)))
-    return book, dict(plain), dict(exact), near, (n_ch, n_pass, n_chars, n_bytes)
+            for qid, q in _TERMS:
+                if g.match_streams(os_, ns, q):
+                    terms[qid] += 1
+    return book, dict(plain), dict(exact), near, (n_ch, n_pass, n_chars, n_bytes), dict(terms)
 
 
 def main():
@@ -102,6 +108,9 @@ def main():
     s2 = load_jsonl(SUITES / 'S2-variants/groups.jsonl')
     s7p = SUITES / 'S7-source/queries.jsonl'
     s7 = load_jsonl(s7p) if s7p.exists() else []
+    s8p = SUITES / 'S8-terms/queries.jsonl'
+    s8 = load_jsonl(s8p) if s8p.exists() else []
+    s8_q = [(q['id'], g.parse_query(q['q'], q['mode'])) for q in s8]
     pq = {}
     for q in s1:
         pq.setdefault(g.parse_query(q['q'], 'plain').norm, []).append(q['id'])
@@ -129,15 +138,18 @@ def main():
     plain_t = collections.defaultdict(dict)
     exact_t = collections.defaultdict(dict)
     near_t = collections.defaultdict(list)
+    terms_t = collections.defaultdict(dict)
     stats = collections.Counter()
-    with Pool(a.jobs, initializer=_init, initargs=(list(pq), list(eq), list(nq))) as pool:
-        for i, (book, p, e, n, st) in enumerate(pool.imap(scan_book, books, chunksize=4), 1):
+    with Pool(a.jobs, initializer=_init, initargs=(list(pq), list(eq), list(nq), s8_q)) as pool:
+        for i, (book, p, e, n, st, tm) in enumerate(pool.imap(scan_book, books, chunksize=4), 1):
             for k, c in p.items():
                 plain_t[k][book] = c
             for k, c in e.items():
                 exact_t[k][book] = c
             for k, pid in n:
                 near_t[k].append(pid)
+            for k, c in tm.items():
+                terms_t[k][book] = c
             stats['chapters'] += st[0]
             stats['passages'] += st[1]
             stats['searchable_characters'] += st[2]
@@ -164,6 +176,11 @@ def main():
         k = g.parse_query(q['q'], 'near').norm
         rows += [(q['id'], pid) for pid in sorted(near_t.get(k, []))]
     tsv(SUITES / 'S3-near/truth.tsv', ['query_id', 'passage_id'], rows)
+    if s8:
+        rows = []
+        for q in s8:
+            rows += [(q['id'], b, c) for b, c in sorted(terms_t.get(q['id'], {}).items())]
+        tsv(SUITES / 'S8-terms/truth.tsv', ['query_id', 'book_id', 'passages'], rows)
     rows, qrels = [], []
     for q in s7:
         hits = plain_t.get(s7_norm[q['id']], {})
@@ -184,7 +201,7 @@ def main():
     tsv(SUITES / 'S2-variants/counts.tsv', ['query', 'book_id', 'passages'], rows)
 
     corpus = {'snapshot': f'book-text@{a.commit[:7]}', 'commit': a.commit, 'edition': 'default',
-              'normalizer': g.charmap_version(), 'spec': '0.3.1', **dict(stats),
+              'normalizer': g.charmap_version(), 'spec': '0.4.0', **dict(stats),
               'book_list': 'index/texts/*.json 的全部键，有 default 目录的才算', 'seconds': round(time.time() - t0)}
     (D / 'corpus').mkdir(exist_ok=True)
     (D / 'corpus/corpus.json').write_text(json.dumps(corpus, ensure_ascii=False, indent=2) + '\n')

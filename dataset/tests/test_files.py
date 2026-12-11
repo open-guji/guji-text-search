@@ -91,3 +91,31 @@ def test_s7_source():
         assert q['mode'] == 'plain' and not g.parse_query(q['q'], 'plain').truncated
         assert qrels[q['id']] == set(q['work_ids'])
         assert len({b for (i, b) in hits if i == q['id']}) > len(q['work_ids'])   # 有别的书也含这句，才谈得上排序
+
+
+def test_s8_terms():
+    """S8 多短语：每条都能按自己的模式解析；真值格式对；几条可互相核对的关系成立。"""
+    qs = jl(S / 'S8-terms/queries.jsonl')
+    ids = {q['id'] for q in qs}
+    assert len(ids) == len(qs)
+    for q in qs:
+        assert q['mode'] in ('plain', 'exact')
+        assert not g.parse_query(q['q'], q['mode']).truncated
+    t = {}
+    for r in tsv(S / 'S8-terms/truth.tsv'):
+        assert r['query_id'] in ids and int(r['passages']) > 0
+        assert (r['query_id'], r['book_id']) not in t
+        t[(r['query_id'], r['book_id'])] = int(r['passages'])
+    by = lambda qid: {b: c for (i, b), c in t.items() if i == qid}
+    s1 = {}
+    for r in tsv(S / 'S1-plain/truth.tsv'):
+        s1.setdefault(r['query_id'], {})[r['book_id']] = int(r['passages'])
+    assert by('T06') == s1['X01'] and by('T07') == s1['X00']        # 引号短语＝不加引号
+    assert by('T23') == s1['Q001'] and by('T26') == s1['Q001']      # 去重、忽略标点片段
+    assert by('T08') == by('T09')                                    # 简繁一致、+ 与不写相同
+    assert not by('T24')
+    for a, b in (('T31', 'T01'), ('T01', 'Q001'), ('T02', 'Q001')):  # exact ⊆ plain；AND、排除只会变少
+        big = by(b) or s1[b]
+        assert all(c <= big.get(k, 0) for k, c in by(a).items())
+    for qid in ('T01', 'T02', 'T03', 'T13', 'T14', 'T15', 'T27', 'T28'):
+        assert by(qid), qid                                          # 这些题都该有命中

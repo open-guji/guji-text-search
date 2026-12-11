@@ -85,8 +85,9 @@ def suite_source(client, ds, progress=print, k=10):
     return out
 
 
-# ---------- S1 / S4：逐书段数完全相等 ----------
+# ---------- S1 / S4 / S8：逐书段数完全相等 ----------
 def suite_counts(client, ds, suite, mode, progress=print):
+    """mode 是本套件的默认模式；查询行自带 mode 时以行为准（S8 里 plain、exact 都有）。"""
     qs = jl(ds / 'suites' / suite / 'queries.jsonl')
     truth = collections.defaultdict(dict)
     for r in tsv(ds / 'suites' / suite / 'truth.tsv'):
@@ -94,9 +95,10 @@ def suite_counts(client, ds, suite, mode, progress=print):
     rows = []
     for i, q in enumerate(qs, 1):
         t = time.perf_counter()
-        got, total, capped, err = book_counts(client, q['q'], mode)
+        m = q.get('mode') or mode
+        got, total, capped, err = book_counts(client, q['q'], m)
         want = truth.get(q['id'], {})
-        row = {'id': q['id'], 'q': q['q'], 'seconds': round(time.perf_counter() - t, 3),
+        row = {'id': q['id'], 'q': q['q'], 'mode': m, 'seconds': round(time.perf_counter() - t, 3),
                'want_passages': sum(want.values()), 'want_books': len(want)}
         if err:
             row.update(ok=False, error=err)
@@ -114,8 +116,9 @@ def suite_counts(client, ds, suite, mode, progress=print):
         if i % 25 == 0:
             progress(f'{suite} {i}/{len(qs)}')
     capped_n = sum(1 for r in rows if r.get('capped'))
+    by_mode = {m: all(r['ok'] for r in rows if r['mode'] == m) for m in {r['mode'] for r in rows}}
     return {'suite': suite, 'scored': len(rows), 'passed': sum(r['ok'] for r in rows), 'capped': capped_n,
-            'ok': all(r['ok'] for r in rows), 'rows': rows}
+            'ok': all(r['ok'] for r in rows), 'ok_by_mode': by_mode, 'rows': rows}
 
 
 # ---------- S3：段集合完全相等 ----------

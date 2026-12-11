@@ -5,12 +5,14 @@
 """
 from .text import (PLACEHOLDER, charmap_version, load_charmap, norm_char, orig_text,
                    norm_text, passages, chapter_passages, read_chapter, query_streams, stream)
-from .match import MAX_Q, NEAR_MIN, BadQuery, Query, find_spans, matches_passage, near_regex, parse_query
+from .match import (MAX_Q, MAX_TERMS, NEAR_MIN, BadQuery, Query, Term, find_spans, match_streams, matches_passage,
+                    near_regex, parse_query, split_terms)
 from .ids import Ref, format_ref, parse_ref, occurrence_ref, resolve_quote
 
 __all__ = [
     'PLACEHOLDER', 'charmap_version', 'load_charmap', 'norm_char', 'orig_text', 'norm_text',
     'passages', 'chapter_passages', 'read_chapter', 'query_streams', 'stream',
-    'MAX_Q', 'NEAR_MIN', 'BadQuery', 'Query', 'find_spans', 'matches_passage', 'near_regex', 'parse_query',
+    'MAX_Q', 'MAX_TERMS', 'NEAR_MIN', 'BadQuery', 'Query', 'Term', 'find_spans', 'match_streams', 'matches_passage',
+    'near_regex', 'parse_query', 'split_terms',
     'Ref', 'format_ref', 'parse_ref', 'occurrence_ref', 'resolve_quote',
 ]

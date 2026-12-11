@@ -14,6 +14,7 @@ CASES = [
     ('search-plain', '/v1/search', {'q': '学而时习之'}),
     ('search-exact', '/v1/search', {'q': '學而時習之', 'mode': 'exact'}),
     ('search-near', '/v1/search', {'q': '學而習之', 'mode': 'near', 'group': 'none', 'limit': 3}),
+    ('search-terms', '/v1/search', {'q': '學而 -子曰', 'group': 'none', 'limit': 3}),
     ('search-near-short', '/v1/search', {'q': '學而', 'mode': 'near', 'books': 'd59df01avcw0'}),
     ('fetch', '/v1/fetch', {'id': 'guji:d59df01avcw0.default:001.1@學而時習之[1]', 'context': 1}),
     ('list', '/v1/list', {'book': 'd59df01avcw0'}),

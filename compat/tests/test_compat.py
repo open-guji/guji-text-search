@@ -59,7 +59,7 @@ def test_databases(http):
     st, body, _ = http('/v1/databases')
     assert st == 200
     db = body['databases'][0]
-    assert db['name'] == 'guji' and db['scopes'] == ['page'] and db['stats']['books'] == 2
+    assert db['name'] == 'guji' and db['scopes'] == ['section', 'page']      # 上游没有书目：不答 book and db['stats']['books'] == 2
     assert http('/v1/databases/' + __import__('urllib.parse').parse.quote('開源古籍'))[0] == 200
     assert http('/v1/databases/nope')[0] == 404
 
@@ -70,7 +70,7 @@ def test_search_shape(http):
     assert set(body) == {'took_ms', 'databases', 'groups', 'query'}
     assert body['query'] == {'q': '學而時習之', 'scope': ['database', 'book', 'section', 'page'], 'limit': 10,
                              'offset': 0, 'sort': 'relevance'}
-    assert set(body['groups']) == {'database', 'page'}      # book、section 不答：省略
+    assert set(body['groups']) == {'database', 'section', 'page'}      # 上游没有书目：book 省略
     g = body['groups']['page']
     assert g['total'] == 3 and g['total_relation'] == 'eq' and len(g['hits']) == 3
     h = g['hits'][0]
@@ -188,5 +188,30 @@ def test_other_namespace_upstream():
         st, page, _ = app.handle('/v1/databases/guji/books/lunyu/pages/0001.1', {})
         assert st == 200 and '學而時習之' in page['text'] and page['id'] == 'cbdb-demo:lunyu.default:0001.1'
         assert app.handle('/v1/databases/guji/books/Gz_A1', {})[0] == 200
+    finally:
+        srv.shutdown()
+
+
+def test_scopes_with_bookinfo_upstream():
+    """上游有书目（0.8.0）与标题树（0.9.0）：book、section 两组都答，书名不用外部书名表。"""
+    meta = json.loads((FIX / 'book_meta.json').read_text())
+    info = json.loads((FIX / 'bookinfo.json').read_text())
+    srv, url = start_background(NaiveIndex(json.loads((FIX / 'corpus.json').read_text()), snapshot='fixture',
+                                           bookmeta=meta, bookinfo=info))
+    try:
+        app = App(Upstream(url))
+        assert app.handle('/v1/databases', {})[1]['databases'][0]['scopes'] == ['book', 'section', 'page']
+        st, b, _ = app.handle('/v1/search', {'q': '朱熹 -論語'})
+        assert st == 200 and b['groups']['book']['total'] == 0
+        st, b, _ = app.handle('/v1/search', {'q': '朱熹', 'scope': 'book'})
+        assert b['groups']['book']['hits'][0]['meta'] == {'author': '朱熹', 'period': '南宋', 'field': 'author',
+                                                          'match': 'contains', 'edition': '維基文庫'}
+        st, b, _ = app.handle('/v1/search', {'q': '卷', 'scope': 'section,page', 'sort': 'order'})
+        assert [h['title'] for h in b['groups']['section']['hits']] == ['卷一', '卷二']
+        assert b['groups']['page']['hits'][0]['title'] == '論語集注 · 卷一'
+        st, book, _ = app.handle('/v1/databases/guji/books/d59df01avcw0', {})
+        assert book['title'] == '論語' and book['meta'] == {'author': '孔子弟子', 'period': '先秦', 'year': -479}
+        st, page, _ = app.handle('/v1/databases/guji/books/d59df01avcw0/pages/001.1', {})
+        assert page['book_title'] == '論語' and page['path'] == ['學而第一']
     finally:
         srv.shutdown()

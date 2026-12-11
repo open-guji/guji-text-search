@@ -1,6 +1,6 @@
 # 古籍正文全文搜索接口规范
 
-版本 **0.9.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
+版本 **0.10.0**（2026-12-11，草案）。上承[综合设计 v0.2](../docs/design-v0.2.md) 第二部分；与 v0.2 的差别见文末「变更」。
 「必须」「应当」「可以」按 RFC 2119 的 MUST / SHOULD / MAY 理解。
 
 本规范只管**正文全文**。全文接口带上本语料各书的基本书目（题名、作者、版本、时代，§4.8，0.8.0 起），用于筛选与显示出处；更复杂的元数据搜索（覆盖没有全文的书、按书目字段检索）另有接口，不在这里。
@@ -135,7 +135,7 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 - 返回该段 `text`（原文）、`label`、`path`（0.9.0）、`prev`/`next`（前后段标识，章首章尾跨章，书首书尾为 `null`）、前后各 `context` 段的原文、`url`、`versions`。
 
 ### 4.4 `list`（[`list-response`](schema/list-response.json)）
-`GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）。对应 CTS `GetValidReff`、DTS Navigation。
+`GET /v1/list?book=<书id>&edition=default` → 该版本的章列表：`chapter`、`label`（首个标题）、`passages`（段数）；引擎有书目时另带 `book`（这部书的书目，§4.8，0.10.0）。对应 CTS `GetValidReff`、DTS Navigation。
 
 ### 4.5 `capabilities`（[`capabilities`](schema/capabilities.json)）
 声明：`spec`（实现的规范版本）、`engine`、`modes`、`level`（自报的一致性等级，以 benchmark 结果为准）、`ranking`、`sorts`、`targets`（0.9.0）、`filters`（0.5.0）、`catalog`（有书目，0.8.0）、`limits`（`max_q`、`max_limit`、`max_books`、`cap`、`timeout_ms`）、`corpus`（快照、命名空间（0.7.0）、书数、段数）、`versions`。
@@ -162,7 +162,7 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 ### 4.8 书目（0.8.0 起，可选）
 引擎可以带上本语料每部书的书目：`title`（题名）、`authors`（`[{name, role}]`）、`edition_label`、`script`、`quality`（版本）、`period`（时代键）、`year`（作者年）、`dynasty`（原始朝代名，与时代键不同时才有）。书目由建库时的装载器给出（本库取 book-index 与 book-text 的 `index/texts`），随语料快照走。有书目时 `capabilities.catalog` 为 `true`，`capabilities.filters` 列出 `author`、`title`；没有时收到 `author`、`title` 必须报 `unsupported`。判定见参考实现 [`catalog.py`](reference/guji_search_ref/catalog.py)：
 - **筛选**：`author`（任一作者名包含）、`title`（题名包含），两边都先按 charmap 归一、只留可检索字（与 `plain` 相同），参数里没有可检索字或超过 64 字报 `bad_query`。与 `books`、`period`、`year_*` 都是 AND，只去掉书，不改留下的书的命中与计数。响应 `query` 回显归一后的值。
-- **题名、作者也算命中**：`catalog` 列出题名或作者含查询全部必含短语（且不含排除短语）的书，最多 10 部，受同样的筛选限定。次序：题名等于查询（`match=exact`）、题名以首个短语开头（`prefix`）、题名包含（`contains`）、作者包含（`field=author`）；同档按书 id。`catalog` 不计入 `total`，正文命中与计数不变。
+- **题名、作者也算命中**：`catalog` 列出题名或作者含查询全部必含短语、且题名与作者都不含排除短语的书，最多 10 部，受同样的筛选限定。次序：题名等于查询（`match=exact`）、题名以首个短语开头（`prefix`）、题名包含（`contains`）、作者包含（`field=author`）；同档按书 id。`catalog` 不计入 `total`，正文命中与计数不变。
 - **显示出处**：`books` 字典给出本页 `groups`／`hits` 与 `catalog` 里出现的每部书的书目，没有的项不出；一部书只出一次。
 - 引擎可以给题名命中的书在默认排序里加分（写在 `capabilities.ranking`）；`sort=order` 不受影响。
 
@@ -220,6 +220,10 @@ JavaScript 字符串里扩展区汉字（如 `𠮷`）占两个单位，调用�
 ---
 
 ## 变更
+
+### 0.10.0（2026-12-11）
+- `list` 带 `book`（书目），调用方不用另备书名表。
+- 澄清 §4.8：`catalog` 的排除短语在题名、作者里都不许出现（参考实现原先只查命中的那一项）。
 
 ### 0.9.0（2026-12-11）
 - 标题树（§4.9）：hit 与 `fetch` 带 `path`；`search` 新增 `target=headings`（只搜标题段，命中带 `section`）；`capabilities.targets`。段与标识、正文计数都不变。

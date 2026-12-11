@@ -14,7 +14,7 @@ from .ids import DEFAULT_NS, format_ref, occurrence_ref, parse_ref, resolve_quot
 from .match import MAX_Q, BadQuery, find_spans, matches_passage, parse_query
 from .text import charmap_version
 
-SPEC_VERSION = '0.9.0'
+SPEC_VERSION = '0.10.0'
 SORTS = ('default', 'order')
 TARGETS = ('passages', 'headings')
 MAX_BOOKS = 5000
@@ -268,7 +268,11 @@ class NaiveIndex:
         for ch, seq, label, raw in rows:
             c = chapters.setdefault(ch, {'chapter': ch, 'label': label, 'passages': 0})
             c['passages'] += 1
-        return {'book_id': book, 'edition': ed, 'chapters': list(chapters.values()), 'versions': self.versions()}
+        body = {'book_id': book, 'edition': ed}
+        if self.catalog is not None:
+            body['book'] = self.catalog.entry(book)
+        body.update({'chapters': list(chapters.values()), 'versions': self.versions()})
+        return body
 
     def capabilities(self):
         return {'spec': SPEC_VERSION, 'engine': self.engine, 'modes': ['plain', 'exact', 'near'], 'level': None,

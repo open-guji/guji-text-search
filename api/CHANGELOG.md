@@ -1,5 +1,8 @@
 # api 变更记录
 
+## 0.10.0（2026-12-11）
+`list` 响应带 `book`（书目，引擎有书目时）。`catalog` 的排除短语改为题名、作者都不许出现。
+
 ## 0.9.0（2026-12-11）
 标题树（`spec.md` §4.9）：hit 与 fetch 的 `path`，`target=headings` 与 `section`，`capabilities.targets`。参考实现 `NaiveIndex` 切段改走 `loaders.book_passages`（段不变）；Schema `defs.path`；样例 `search-headings`；测试 `test_headings.py`。
 

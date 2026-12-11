@@ -9,6 +9,19 @@
   "response": {
     "book_id": "d59df01avcw0",
     "edition": "default",
+    "book": {
+      "title": "論語",
+      "authors": [
+        {
+          "name": "孔子弟子",
+          "role": "撰"
+        }
+      ],
+      "edition_label": "維基文庫",
+      "script": "繁体",
+      "period": "pre-qin",
+      "year": -479
+    },
     "chapters": [
       {
         "chapter": "001",
@@ -22,7 +35,7 @@
       }
     ],
     "versions": {
-      "spec": "0.9.0",
+      "spec": "0.10.0",
       "engine": "naive-reference",
       "corpus": "fixture@1",
       "normalizer": "charmap@66e5a872",

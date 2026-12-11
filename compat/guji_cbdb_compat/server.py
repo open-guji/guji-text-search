@@ -5,7 +5,8 @@
 
 端点与参数照 CBDB 的 app.py（对照提交见 mapping.CBDB_COMMIT）：/、/healthz、/v1/search、/v1/databases、
 /v1/databases/{db}、/v1/databases/{db}/books/{id}、/v1/databases/{db}/books/{id}/pages/{page}、/v1/limits。
-只有一个库 guji，只答 scope=database 与 page；book、section 不答（同 CBDB 里不支持某 scope 的远端库：结果里省略）。
+只有一个库 guji。scope：database 与 page 总答；book（题名、作者命中）要上游有书目（规范 0.8.0），section（章节标题）要上游支持
+target=headings（0.9.0），上游不支持时结果里省略该组（同 CBDB 里不支持某 scope 的远端库）。
 限流由上游引擎做：这一层把读者地址放进 X-Forwarded-For 连同令牌转给上游，上游的 RateLimit-* 头原样带回。
 """
 import argparse
@@ -17,8 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from . import __version__
-from .mapping import (DB, INFO, MAX_LIMIT, MAX_WINDOW, PERIOD_ZH, PERIODS, SCOPES, CompatError, Upstream,
-                      database_hits, page_hit, page_hits, required_phrases, to_params)
+from .mapping import (DB, INFO, MAX_LIMIT, MAX_WINDOW, SCOPES, CompatError, Upstream, book_hits, book_meta, book_title,
+                      database_hits, page_hit, page_hits, required_phrases, section_hit, to_params)
 
 _BOOK = re.compile(r'^/v1/databases/([^/]+)/books/([^/]+)$')
 _PAGE = re.compile(r'^/v1/databases/([^/]+)/books/([^/]+)/pages/([^/]+)$')
@@ -72,12 +73,22 @@ class App:
         if 'database' in scopes:
             hits = database_hits(required_phrases(q))
             groups['database'] = {'total': len(hits), 'total_relation': 'eq', 'hits': hits[offset:offset + limit]}
+        can = self.up.scopes()
+        snippets = _bool(p.get('snippets'), True)
+        if 'book' in scopes and 'book' in can:
+            hits, n, rel, headers = book_hits(self.up, to_params(q, sort, filters), offset, limit, ip, meta=self.meta)
+            groups['book'] = {'total': n, 'total_relation': rel, 'hits': hits}
+        if 'section' in scopes and 'section' in can:
+            params = {**to_params(q, sort, filters), 'target': 'headings'}
+            hits, total, capped, headers, _, books = page_hits(self.up, params, offset, limit, ip)
+            groups['section'] = {'total': total['passages'], 'total_relation': 'gte' if capped else 'eq',
+                                 'hits': [section_hit(h, offset + i, self.titles, books, snippets)
+                                          for i, h in enumerate(hits)]}
         if 'page' in scopes:
             params = to_params(q, sort, filters)
-            hits, total, capped, headers, _ = page_hits(self.up, params, offset, limit, ip)
-            snippets = _bool(p.get('snippets'), True)
+            hits, total, capped, headers, _, books = page_hits(self.up, params, offset, limit, ip)
             groups['page'] = {'total': total['passages'], 'total_relation': 'gte' if capped else 'eq',
-                              'hits': [page_hit(h, offset + i, self.titles, self.meta, snippets)
+                              'hits': [page_hit(h, offset + i, self.titles, self.meta, snippets, books)
                                        for i, h in enumerate(hits)]}
         body = {'took_ms': round((time.perf_counter() - t0) * 1000), 'databases': [DB], 'groups': groups,
                 'query': {'q': q, 'scope': list(scopes), 'limit': limit, 'offset': offset, 'sort': sort}}
@@ -88,7 +99,7 @@ class App:
             caps, _ = self.up.ok('/v1/capabilities')
         except CompatError:      # 同 CBDB：库列表照答，stats 标成不可用
             return {**INFO, 'stats': {'indexed': False, 'engine': 'guji (unreachable)'}}
-        return {**INFO, 'stats': {'indexed': True, 'engine': caps.get('engine'),
+        return {**INFO, 'scopes': list(self.up.scopes()), 'stats': {'indexed': True, 'engine': caps.get('engine'),
                                   'books': caps.get('corpus', {}).get('books'),
                                   'pages': caps.get('corpus', {}).get('passages'),
                                   'versions': caps.get('versions')}}
@@ -101,12 +112,12 @@ class App:
             if e.status == 404:
                 return 404, {'detail': 'unknown book'}, {}
             raise
-        p, y = self.meta.get(book, (None, None))
         secs = [{'id': c['chapter'], 'title': c.get('label') or c['chapter'], 'level': 0,
                  'start_page': f'{c["chapter"]}.0', 'end_page': f'{c["chapter"]}.{c["passages"] - 1}'}
                 for c in lst['chapters']]
-        meta = {k: v for k, v in {'period': PERIOD_ZH[PERIODS[p]] if p is not None else None, 'year': y}.items() if v}
-        return 200, {'db': DB, 'id': book, 'title': self.titles.get(book, book), 'meta': meta, 'min_page': None,
+        books = {book: lst['book']} if lst.get('book') else {}
+        meta = {k: v for k, v in book_meta(book, books, self.meta).items() if v}
+        return 200, {'db': DB, 'id': book, 'title': book_title(book, books, self.titles), 'meta': meta, 'min_page': None,
                      'sections': secs}, {}
 
     def page(self, db, book, page, ip):
@@ -120,8 +131,21 @@ class App:
                 return 404, {'detail': 'unknown page'}, {}
             raise
         pno = f'{body["chapter"]}.{body["seq"]}'
-        return 200, {'db': DB, 'book_id': book, 'book_title': self.titles.get(book, book), 'page_no': pno,
-                     'local_page': pno, 'section': body.get('label'), 'id': body['id'], 'text': body['text']}, headers
+        out = {'db': DB, 'book_id': book, 'book_title': self._title(book), 'page_no': pno,
+               'local_page': pno, 'section': body.get('label'), 'id': body['id'], 'text': body['text']}
+        if body.get('path'):
+            out['path'] = body['path']
+        return 200, out, headers
+
+    def _title(self, book):
+        """取段时的书名：外部书名表有就用，否则问上游 list（0.10.0 带书目）。"""
+        if book in self.titles:
+            return self.titles[book]
+        try:
+            lst, _ = self.up.ok('/v1/list', {'book': book})
+        except CompatError:
+            return book
+        return book_title(book, {book: lst.get('book') or {}})
 
     def handle(self, path, p, ip=None):
         """返回 (状态, 响应体, 响应头)。"""

@@ -4,6 +4,10 @@
 
 ## [未发版]
 
+## 0.8.1（2026-12-12）
+
+- PATCH：`build store`／`build all` 带书目（`--book-index` 或 jsonl 里的 period／year）时同时写 `DATA/book_meta.json`。0.8.0 及以前要另跑 `python -m guji_manticore.bookmeta`，12-12 上海机重建时漏了这步，period／year 筛选与原典排序静默关闭。不需重建索引；已有的数据目录照旧可用。
+
 ## 回填（2026-12-11，据 git 提交标题整理，细节以对应提交为准；除 0.7.0 外是否需重建索引未逐条核对）
 
 - **0.8.0**：`list` 带书目（兼容 spec 0.10.0）。

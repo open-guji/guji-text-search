@@ -29,6 +29,7 @@ def pair(tmp_path_factory):
     from guji_manticore import build
     from guji_manticore.engine import Engine
     from guji_manticore.searchd import Searchd
+    from guji_manticore import bookmeta
     tmp = tmp_path_factory.mktemp('mtj')
     port = 19950 + os.getpid() % 40
     build.main(['all', '--jsonl', str(SRC), '--namespace', 'cbdb-demo', '--data', str(tmp / 'data'),
@@ -37,7 +38,8 @@ def pair(tmp_path_factory):
     eng = Engine(tmp / 'data/store.sqlite', sd.endpoint, budget_s=10, site_url='https://example.org')
     ld = JsonlLoader(SRC, namespace='cbdb-demo')
     info = {r.id: r.meta for r in (ld.load(u) for u in ld.units())}
-    yield eng, NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace, bookinfo=info)
+    yield eng, NaiveIndex(corpus_dict(ld), snapshot=ld.snapshot(), namespace=ld.namespace, bookinfo=info,
+                     bookmeta=bookmeta.from_info(info, 'jsonl:cbdb-demo.jsonl'))
     sd.__exit__(None, None, None)
 
 
@@ -45,6 +47,9 @@ def test_jsonl_same_as_reference(pair):
     eng, naive = pair
     caps = eng.handle('/v1/capabilities', {})[1]
     assert caps['corpus']['namespace'] == 'cbdb-demo' and caps['corpus']['books'] == 3
+    # 0.8.1：建库时由书目写出 book_meta.json，period／year 筛选与原典排序随之打开
+    assert eng.bookmeta is not None and eng.bookmeta['source'] == 'jsonl:cbdb-demo.jsonl'
+    assert set(eng.bookmeta['books']) == {'lunyu', 'mengzi', 'Gz_A1'} and 'period' in caps['filters']
     st, body = eng.handle('/v1/search', {'q': '學而時習之', 'group': 'none'})
     assert st == 200 and body['total'] == {'passages': 2, 'books': 2, 'capped': False}
     assert {h['id'] for h in body['hits']} == {'cbdb-demo:lunyu.default:0001.1', 'cbdb-demo:Gz_A1.default:0001.1'}

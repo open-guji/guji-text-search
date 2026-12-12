@@ -70,12 +70,22 @@ def load(path):
 def build(book_index, book_ids, source=''):
     """book_meta.json 的内容：{书id: [时代序号, 作者年]}。读 book-index 的逻辑在参考实现（装载器共用）。"""
     from guji_search_ref.loaders.bookindex import read
+    return from_info(read(book_index, book_ids), source)
+
+
+def from_info(info, source=''):
+    """由书目 {书id: meta}（装载器给的，含 period 时代键与 year）算 book_meta.json 的内容。"""
     out = {}
-    for i, m in read(book_index, book_ids).items():
-        p = PERIOD_IDX.get(m['period'])
-        if p is not None or m['year'] is not None:
-            out[i] = [p, m['year']]
+    for i, m in info.items():
+        p = PERIOD_IDX.get(m.get('period'))
+        y = m.get('year')
+        if p is not None or y is not None:
+            out[i] = [p, y]
     return {'source': source, 'periods': PERIODS, 'books': out}
+
+
+def write(path, res):
+    Path(path).write_text(json.dumps(res, ensure_ascii=False, separators=(',', ':'), sort_keys=True))
 
 
 def main(argv=None):
@@ -99,7 +109,7 @@ def main(argv=None):
     else:
         ap.error('要么给 --data，要么同时给 --ids 和 --out')
     res = build(a.book_index, ids, a.source)
-    out.write_text(json.dumps(res, ensure_ascii=False, separators=(',', ':'), sort_keys=True))
+    write(out, res)
     print(f'{out.name}: {len(res["books"])}/{len(set(ids))} 部书有时代或作者年')
 
 

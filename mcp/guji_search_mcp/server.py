@@ -3,7 +3,7 @@
     GUJI_SEARCH_URL=http://127.0.0.1:19309 python -m guji_search_mcp            # stdio
     GUJI_SEARCH_URL=… python -m guji_search_mcp --http --port 8791                # streamable HTTP
 
-可选 GUJI_TITLES：书 id → 书名 的 JSON 文件路径或网址（全文接口不出书名，书名由这一层拼上）。
+可选 GUJI_TITLES：书 id → 书名 的 JSON 文件路径或网址；书名先取搜索响应的 books 书目（规范 0.8.0 起），没有时再用这份表。
 """
 import argparse
 import json

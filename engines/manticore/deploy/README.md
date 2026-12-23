@@ -47,6 +47,7 @@ sudo -u guji-search nice -n 10 ionice -c3 /opt/guji-text-search/venv/bin/python 
 ```
 
 `--book-index` 是 open-guji/book-index 的检出（公开仓，可匿名克隆），给段库写书目；没有就去掉这一行参数，搜索照常。
+带 `--book-index` 时（引擎 0.8.1 起）同时写出 `data/book_meta.json`，store 步打印 `book_meta.json: N/M 部书有时代或作者年`。**0.8.0 及以前不会写**，要按 §6 另生成或从旧目录拷来；少了它，`period`／`year` 筛选和原典排序会静默关闭（12-12 上海机踩过）。建好后核对 `/v1/capabilities` 的 `filters` 里有 `period`。
 `guji-search` 用户要能读 `/root/book-text`（只读）；读不了就先 `sudo cp -a` 一份到 `/var/lib/guji-text-search/book-text` 再建。
 最后一行是 `attached <段数>`（全库约 185 万）才算成功；成功后可删 `data/plain/` 下的临时文件。
 
@@ -93,7 +94,7 @@ systemctl show guji-text-search -p MemoryCurrent -p MemoryPeak; free -m
 
 ## 5. 换语料
 
-现在没有增量：换 book-text 快照就整库重建到新目录（`--data /var/lib/guji-text-search/data-新`），建好后改服务单元里的 `--data`、重启，确认 /healthz 的 corpus 版本变了再删旧目录。
+现在没有增量：换 book-text 快照就整库重建到新目录（`--data /var/lib/guji-text-search/data-新`），建好后改服务单元里的 `--data`、重启，确认 /healthz 的 corpus 版本变了、`/v1/capabilities` 的 `filters` 含 `period`、`catalog` 为 `true`，再删旧目录。
 
 ## 6. 原典加分排序（0.1.8 起，给 Deploy）
 

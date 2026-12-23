@@ -15,7 +15,7 @@ GUJI_SEARCH_URL=http://127.0.0.1:19309 python -m guji_search_mcp              # 
 GUJI_SEARCH_URL=http://127.0.0.1:19309 python -m guji_search_mcp --http --port 8791   # streamable HTTP
 ```
 
-可选 `GUJI_TITLES`：书 id → 书名的 JSON（文件或网址）。全文接口只出书 id，没有这份映射时 `title` 就是书 id。
+书名先取搜索响应里的 `books` 书目（引擎有书目时，规范 0.8.0 起；线上引擎已有）。可选 `GUJI_TITLES`：书 id → 书名的 JSON（文件或网址），给没有书目的引擎补书名；两者都没有时 `title` 就是书 id。
 
 Claude Desktop 配置示例：
 ```json

@@ -24,7 +24,7 @@ from guji_search_ref.bookmeta import PERIOD_IDX, book_year
 from guji_search_ref.loaders import book_passages, open_loader
 
 from .store import INDEXES, SCHEMA
-from . import tokens
+from . import bookmeta, tokens
 
 TABLE = 'corpus_rt'
 COMMON = '''
@@ -231,7 +231,9 @@ def main(argv=None):
             loader = open_loader('guji', text_root=a.text_root, commit=a.commit, book_index=a.book_index)
         else:
             ap.error('store 步要给 --text-root 或 --jsonl')
-        return build_store(loader, data, a.jobs, commit=a.commit)
+        n = build_store(loader, data, a.jobs, commit=a.commit)
+        write_bookmeta(data, a)
+        return n
     steps = [('store', store), ('conf', lambda: write_conf(data, a.port)),
              ('index', lambda: build_index(data, a.bin)), ('attach', lambda: attach(data, a.bin, a.port))]
     for name, run in steps:
@@ -239,6 +241,26 @@ def main(argv=None):
             t = time.time()
             run()
             record_seconds(data, name, time.time() - t)
+
+
+def write_bookmeta(data, a):
+    """段库书目里有时代或年份时，同时写 DATA/book_meta.json（period／year 筛选与原典排序靠它，0.8.1）。
+    0.8.0 及以前要另跑 python -m guji_manticore.bookmeta，部署时漏了就会静默退回按段数排。没有书目就不动已有文件。"""
+    from .store import Store
+    info = Store(data / 'store.sqlite').bookinfo() or {}
+    if a.jsonl:
+        source = f'jsonl:{a.jsonl.name}'
+    else:
+        try:
+            c = subprocess.run(['git', '-C', str(a.book_index), 'rev-parse', '--short=11', 'HEAD'],
+                               capture_output=True, text=True, check=True).stdout.strip()
+            source = f'book-index@{c}'
+        except (OSError, subprocess.CalledProcessError, TypeError):
+            source = 'book-index'
+    res = bookmeta.from_info(info, source)
+    if res['books']:
+        bookmeta.write(data / bookmeta.FILE, res)
+        print(f'{bookmeta.FILE}: {len(res["books"])}/{len(info)} 部书有时代或作者年', flush=True)
 
 
 BUILD_FILE = 'build.json'

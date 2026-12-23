@@ -1,15 +1,15 @@
 {
-  "snapshot": "book-text@c76c233",
-  "commit": "c76c233eda8aa3bd46a6689e6e0f17cfe461848f",
+  "snapshot": "book-text@8269116",
+  "commit": "826911683c6de3891dd8bed271df7701c1bb2d6f",
   "edition": "default",
   "normalizer": "charmap@b147830c",
   "spec": "0.4.0",
-  "chapters": 117222,
-  "passages": 1851059,
-  "searchable_characters": 778256522,
-  "default_md_bytes": 2568350472,
-  "books": 8788,
+  "chapters": 145706,
+  "passages": 3079623,
+  "searchable_characters": 1054356940,
+  "default_md_bytes": 3536341392,
+  "books": 14435,
   "book_list": "index/texts/*.json 的全部键，有 default 目录的才算",
-  "seconds": 181,
-  "bookinfo": "book-index@78ea2b999c4"
+  "seconds": 446,
+  "bookinfo": "book-index@5b2763c7af9"
 }

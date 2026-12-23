@@ -4,6 +4,8 @@
 
 ## [未发版]
 
+- PATCH（评测集，无接口变化）：金标真值在 book-text@8269116＋book-index@5b2763c7af9＋charmap@b147830c 上重生（14,435 部书、3,079,623 段，与线上一致）。S7 的 S40、S44–S48 去掉已并掉的旧 id（d59f2prr6xoi、d59f28jcpon4），S9 C17 目标书改为并入后的 d59fy0zwmdxe，C18、C32 去掉已不存在的 d59f9bl1uvpe。真值逐书段数、S7 命中表、S3/S4 段号都随之大变，旧快照 c76c233 的数不再适用。
+
 ## 0.1.1（2026-12-23）
 
 - PATCH：归一表 charmap@66e5a872 → **b147830c**（`revisions/2026-12-23.tsv`）：同步 kaiyuanguji-web a079b32 的 8 对殿本异体（𤰞卑 𡌨埤 𢚩急 𣗳树 𥨥窜 𡨚冤 𠮓变 𫎇蒙，经 ZM 核过，代表字不变）。在 book-text@c76c233 上重生全部真值，S1–S9 真值与 S2 计数均无变化（8 个异体字在该快照的命中不改变各题答案），只有 corpus.json 的 normalizer 字段变。

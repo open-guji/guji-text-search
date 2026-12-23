@@ -112,10 +112,10 @@
       }
     ],
     "versions": {
-      "spec": "0.1.0",
+      "spec": "0.1.1",
       "engine": "naive-reference",
       "corpus": "fixture@1",
-      "normalizer": "charmap@66e5a872",
+      "normalizer": "charmap@b147830c",
       "bookmeta": "book-index@fixture"
     }
   }

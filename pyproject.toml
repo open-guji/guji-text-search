@@ -2,7 +2,7 @@
 # 引擎、compat、mcp 是各自独立的包，见各自目录的 pyproject.toml。规矩见 docs/packaging-and-release.md。
 [project]
 name = "guji-search-spec"
-version = "0.1.0"
+version = "0.1.1"
 description = "古籍正文全文搜索：接口规范、参考实现、评测集与跑分程序"
 requires-python = ">=3.10"
 license = "Apache-2.0"

@@ -59,6 +59,13 @@ class Store:
             self.local.db = c
         return c
 
+    def close_local(self):
+        """关掉当前线程的只读连接。HTTP 每个请求一个线程，不关的话连接随线程一路累积（12-31 全文服务 8 天后句柄到 1024 上限，/api/fulltext 全 503）。"""
+        c = getattr(self.local, 'db', None)
+        if c is not None:
+            self.local.db = None
+            c.close()
+
     def rows(self, ids, cols='id, book_no, edition, chapter, seq, label, raw, norm, start'):
         """按 id 取段，返回 {id: tuple}。"""
         out = {}

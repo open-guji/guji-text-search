@@ -125,6 +125,7 @@ def make_server(engine, host='127.0.0.1', port=19309, concurrency=2, queue=8, co
             finally:
                 if ticket:
                     ticket.release()
+                engine.store.close_local()
 
         def _serve(self, path, params, extra):
             t0 = time.monotonic()

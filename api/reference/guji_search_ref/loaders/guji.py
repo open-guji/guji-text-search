@@ -3,6 +3,7 @@
     GujiLoader(text_root, commit, book_index=None, editions=('default',))
 
 - 书单取 book-text `index/texts/*.json` 的全部键（与金标真值同口径），按书 id 排序；书目录在 Work/ 或 Book/ 下（先 Work）。
+- 章来自 `*.md`；没有 .md 的册若有 `NN.char.json`（＋punct）则由 charlayer 转成 Markdown（同一册两者都有读 .md）。
 - 默认只装 default 版本（与现有段库、真值一致）。版本说明（来源、繁简、质量）取 index/texts 里该版本的条目。
 - book-index 不给时元数据只有版本说明。
 """
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from ..text import read_chapter
 from . import BookRecord
+from .charlayer import read_char_chapter
 
 
 class GujiLoader:
@@ -57,8 +59,18 @@ class GujiLoader:
     def load(self, unit):
         book, ed, d, meta = unit
         chs, n = [], 0
-        for f in sorted(Path(d).glob('*.md')):
-            data = f.read_bytes()
-            n += len(data)
-            chs.append((f.stem, read_chapter(data)))
+        mds = {f.stem: f for f in Path(d).glob('*.md')}
+        # book-text 新格式（原创整理本，只有 NN.char.json＋punct 分层，没有 .md）：同一册有 .md 就读 .md，
+        # 现有书的段号不变；只有 char 的册由 charlayer 转成 Markdown 再切段（见 charlayer.py）
+        chars = {f.name[:-len('.char.json')]: f for f in Path(d).glob('*.char.json')}
+        for stem in sorted(set(mds) | set(chars)):
+            if stem in mds:
+                data = mds[stem].read_bytes()
+                n += len(data)
+                chs.append((stem, read_chapter(data)))
+            else:
+                md = read_char_chapter(chars[stem])
+                n += len(md.encode('utf-8'))
+                if md:
+                    chs.append((stem, md))
         return BookRecord(book, ed, chs, {k: v for k, v in meta.items() if v not in (None, [], '')}, n)

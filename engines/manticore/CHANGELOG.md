@@ -4,6 +4,8 @@
 
 ## [未发版]
 
+- 建库装载器（随 spec 包的 guji 装载器）支持 book-text 新格式的册（char＋punct，无 .md），见 api/CHANGELOG.md。**需重建索引**才会收进这批册（约 7.2 万段，11 本书）。
+
 ## 0.8.3（2026-12-31）
 
 - PATCH：修句柄泄漏。HTTP 服务每个请求一个线程，每线程各开一个 sqlite 只读连接却不关，连接随线程累积，12-31 线上运行 8 天后句柄到 1024 上限，/api/fulltext 全部 503。现在每个请求结束（`_run` 的 finally）调 `Store.close_local()` 关掉本线程的连接（Deploy 836d10f）；补测试 `test_store_close.py`。不需重建索引。
